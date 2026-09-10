@@ -1,7 +1,9 @@
 """知识库 API 路由：检索、管理、预览、文件上传。"""
 from __future__ import annotations
 
+import asyncio
 import os
+import time
 from typing import Optional
 from pathlib import Path
 
@@ -44,6 +46,46 @@ UPLOAD_DIR = Path(settings.UPLOAD_DIR) / "knowledge"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
+SUPPORTED_KNOWLEDGE_EXTS = {".pdf", ".docx", ".doc", ".txt", ".md", ".markdown"}
+
+
+async def _ingest_uploaded_file(file: UploadFile, category: str, sub_category: str = "") -> dict:
+    """处理单个知识库上传文件：校验 → 保存 → 解析入库。
+
+    异常不抛出，统一以 dict 返回（批量场景需要逐文件隔离）。
+    """
+    import uuid
+    started = time.perf_counter()
+    try:
+        file_ext = Path(file.filename).suffix.lower()
+        if file_ext not in SUPPORTED_KNOWLEDGE_EXTS:
+            return {"file": file.filename, "status": "failed", "error": "不支持的文件格式"}
+        # 只读入上限 + 1 字节即可判断超限，避免大文件整包读入内存
+        content = await file.read(settings.UPLOAD_MAX_BYTES + 1)
+        _validate_upload_size(content)
+        unique_name = f"{uuid.uuid4().hex[:8]}{file_ext}"
+        file_path = UPLOAD_DIR / unique_name
+        with open(file_path, "wb") as f:
+            f.write(content)
+        service = get_knowledge_service()
+        ingestor = KnowledgeIngestor(service)
+        result = await ingestor.ingest_file(
+            file_path, category, display_name=Path(file.filename).stem, sub_category=sub_category
+        )
+        return {
+            "file": file.filename,
+            "status": "success",
+            "elapsed_ms": int((time.perf_counter() - started) * 1000),
+            **result,
+        }
+    except HTTPException as e:
+        return {"file": file.filename, "status": "failed", "error": e.detail}
+    except Exception as e:
+        return {"file": file.filename, "status": "failed", "error": str(e)}
+    finally:
+        await file.close()
+
+
 def _validate_upload_size(content: bytes) -> None:
     """统一校验上传文件大小，超限报 413。"""
     if len(content) > settings.UPLOAD_MAX_BYTES:
@@ -66,6 +108,7 @@ class DocumentCreate(BaseModel):
     """创建知识库文档请求（保留兼容，但推荐使用文件上传）。"""
     guide_name: str = Field(..., min_length=1, max_length=200)
     category: str = Field("general", max_length=50)
+    sub_category: str = Field("", max_length=50)
     content: str = Field(..., min_length=10)
     page: int = Field(0, ge=0)
     tags: list[str] = Field(default_factory=list)
@@ -77,10 +120,29 @@ class DocumentUpdate(BaseModel):
     """更新知识库文档请求。"""
     guide_name: Optional[str] = Field(None, max_length=200)
     category: Optional[str] = Field(None, max_length=50)
+    sub_category: Optional[str] = Field(None, max_length=50)
     content: Optional[str] = Field(None, min_length=10)
     page: Optional[int] = Field(None, ge=0)
     tags: Optional[list[str]] = None
     enabled: Optional[bool] = None
+
+
+class DocumentIdsRequest(BaseModel):
+    """批量操作：文档 ID 列表。"""
+    document_ids: list[str] = Field(..., min_length=1, max_length=500)
+
+
+class BatchToggleRequest(BaseModel):
+    """批量启用/禁用请求。"""
+    document_ids: list[str] = Field(..., min_length=1, max_length=500)
+    enabled: bool
+
+
+class BatchCategoryRequest(BaseModel):
+    """批量修改分类请求（支持二级分类）。"""
+    document_ids: list[str] = Field(..., min_length=1, max_length=500)
+    category: str = Field(..., max_length=50)
+    sub_category: str = Field("", max_length=50)
 
 
 class SearchRequest(BaseModel):
@@ -111,13 +173,17 @@ async def list_documents(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     category: Optional[str] = Query(None),
+    sub_category: Optional[str] = Query(None),
     keyword: str = Query(""),
     _user: dict = Depends(get_current_user),
 ):
-    """获取知识库文档列表。"""
+    """获取知识库文档列表（支持一级/二级分类过滤）。"""
     try:
         service = get_knowledge_service()
-        result = await service.list_documents(page=page, page_size=page_size, category=category, keyword=keyword)
+        result = await service.list_documents(
+            page=page, page_size=page_size, category=category,
+            sub_category=sub_category, keyword=keyword,
+        )
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取列表失败: {e}")
@@ -209,6 +275,48 @@ async def toggle_document(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"切换状态失败: {e}")
 
+@router.post("/documents/batch-delete")
+async def batch_delete_documents(
+    body: DocumentIdsRequest,
+    _admin: dict = Depends(require_admin),
+):
+    """批量删除知识库文档。"""
+    try:
+        service = get_knowledge_service()
+        deleted = await service.batch_delete_documents(body.document_ids)
+        return {"ok": True, "deleted": deleted}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"批量删除失败: {e}")
+
+
+@router.post("/documents/batch-toggle")
+async def batch_toggle_documents(
+    body: BatchToggleRequest,
+    _admin: dict = Depends(require_admin),
+):
+    """批量启用/禁用知识库文档。"""
+    try:
+        service = get_knowledge_service()
+        updated = await service.batch_toggle_documents(body.document_ids, body.enabled)
+        return {"ok": True, "updated": updated}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"批量更新状态失败: {e}")
+
+
+@router.post("/documents/batch-category")
+async def batch_category_documents(
+    body: BatchCategoryRequest,
+    _admin: dict = Depends(require_admin),
+):
+    """批量修改文档分类（一级 + 二级）。"""
+    try:
+        service = get_knowledge_service()
+        updated = await service.batch_category_documents(body.document_ids, body.category, body.sub_category)
+        return {"ok": True, "updated": updated}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"批量修改分类失败: {e}")
+
+
 
 @router.get("/documents/{document_id}/preview")
 async def preview_document(
@@ -241,19 +349,36 @@ async def get_statistics(
         raise HTTPException(status_code=500, detail=f"获取统计失败: {e}")
 
 
+PRESET_SUB_CATEGORIES: dict[str, list[str]] = {
+    "政治": ["马原", "毛概", "史纲", "思修", "时政"],
+    "英语": ["词汇", "语法", "阅读", "写作", "真题"],
+    "数学": ["高数", "线代", "概率统计"],
+    "专业课": [],
+    "general": [],
+}
+
+
 @router.get("/categories")
 async def get_categories(
     _user: dict = Depends(get_current_user),
 ):
-    """获取所有分类：预设考研科目 + 已入库文档的分类。"""
+    """获取所有分类：预设考研科目 + 已入库文档的分类；sub_categories 为一级→二级映射。"""
     try:
         service = get_knowledge_service()
         preset = list(settings.KNOWLEDGE_CATEGORIES)
         existing: list[str] = []
+        sub_map: dict[str, list[str]] = {k: list(v) for k, v in PRESET_SUB_CATEGORIES.items()}
         if service._db is not None:
             existing = await service._db.knowledge_documents.distinct("category")
+            async for doc in service._db.knowledge_documents.find(
+                {"sub_category": {"$nin": ["", None]}}, {"category": 1, "sub_category": 1}
+            ):
+                cat = doc.get("category") or "general"
+                sub = (doc.get("sub_category") or "").strip()
+                if sub and sub not in sub_map.setdefault(cat, []):
+                    sub_map[cat].append(sub)
         merged = list(dict.fromkeys(preset + sorted(existing)))
-        return {"categories": merged}
+        return {"categories": merged, "sub_categories": sub_map}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取分类失败: {e}")
 
@@ -262,89 +387,38 @@ async def get_categories(
 async def upload_document(
     file: UploadFile = File(...),
     category: str = Query("general"),
+    sub_category: str = Query(""),
     _admin: dict = Depends(require_admin),
 ):
-    """上传文件到知识库。"""
-    try:
-        # 保存上传文件
-        file_ext = Path(file.filename).suffix.lower()
-        if file_ext not in ['.pdf', '.docx', '.doc', '.txt', '.md', '.markdown']:
-            raise HTTPException(status_code=400, detail="不支持的文件格式")
-
-        # 生成唯一文件名
-        import uuid
-        unique_name = f"{uuid.uuid4().hex[:8]}{file_ext}"
-        file_path = UPLOAD_DIR / unique_name
-
-        # 写入文件（先读入内存做大小校验）
-        content = await file.read()
-        _validate_upload_size(content)
-        with open(file_path, "wb") as f:
-            f.write(content)
-
-        # 导入到知识库（display_name 使用用户原始文件名，保证知识库展示可读名称）
-        service = get_knowledge_service()
-        ingestor = KnowledgeIngestor(service)
-        result = await ingestor.ingest_file(
-            file_path, category, display_name=Path(file.filename).stem
-        )
-
-        return {
-            "ok": True,
-            "document": result,
-            "message": f"文件 {file.filename} 导入成功"
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"导入失败: {e}")
+    """上传文件到知识库（支持二级分类）。"""
+    result = await _ingest_uploaded_file(file, category, sub_category)
+    if result["status"] == "failed":
+        raise HTTPException(status_code=400, detail=result["error"])
+    return {
+        "ok": True,
+        "document": result,
+        "message": f"文件 {file.filename} 导入成功"
+    }
 
 
 @router.post("/upload-batch")
 async def upload_batch(
     files: list[UploadFile] = File(...),
     category: str = Query("general"),
+    sub_category: str = Query(""),
     _admin: dict = Depends(require_admin),
 ):
-    """批量上传文件到知识库。"""
+    """批量上传文件到知识库（支持二级分类）。"""
     try:
-        results = []
-        success_count = 0
-        failed_count = 0
+        semaphore = asyncio.Semaphore(4)
 
-        for file in files:
-            file_ext = Path(file.filename).suffix.lower()
-            if file_ext not in ['.pdf', '.docx', '.doc', '.txt', '.md', '.markdown']:
-                results.append({"file": file.filename, "status": "failed", "error": "不支持的文件格式"})
-                failed_count += 1
-                continue
+        async def _run(file: UploadFile) -> dict:
+            async with semaphore:
+                return await _ingest_uploaded_file(file, category)
 
-            try:
-                # 保存文件（含大小校验）
-                import uuid
-                unique_name = f"{uuid.uuid4().hex[:8]}{file_ext}"
-                file_path = UPLOAD_DIR / unique_name
-
-                content = await file.read()
-                _validate_upload_size(content)
-                with open(file_path, "wb") as f:
-                    f.write(content)
-
-                # 导入（display_name 使用用户原始文件名）
-                service = get_knowledge_service()
-                ingestor = KnowledgeIngestor(service)
-                result = await ingestor.ingest_file(
-                    file_path, category, display_name=Path(file.filename).stem
-                )
-                results.append({"file": file.filename, "status": "success", **result})
-                success_count += 1
-            except HTTPException as e:
-                results.append({"file": file.filename, "status": "failed", "error": e.detail})
-                failed_count += 1
-            except Exception as e:
-                results.append({"file": file.filename, "status": "failed", "error": str(e)})
-                failed_count += 1
-
+        results = await asyncio.gather(*(_run(f) for f in files))
+        success_count = sum(1 for r in results if r["status"] == "success")
+        failed_count = len(results) - success_count
         return {
             "ok": True,
             "total": len(files),

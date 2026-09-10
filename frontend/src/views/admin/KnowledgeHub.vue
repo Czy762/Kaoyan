@@ -51,8 +51,13 @@
           <el-input v-model="filters.keyword" placeholder="搜索文档..." clearable @change="loadDocuments" />
         </el-form-item>
         <el-form-item label="分类">
-          <el-select v-model="filters.category" placeholder="全部分类" clearable @change="loadDocuments">
+          <el-select v-model="filters.category" placeholder="全部分类" clearable @change="onCategoryFilterChange">
             <el-option v-for="cat in categories" :key="cat" :label="cat" :value="cat" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="子分类">
+          <el-select v-model="filters.sub_category" placeholder="全部子分类" clearable @change="loadDocuments" :disabled="!filters.category">
+            <el-option v-for="sub in subOptionsFor(filters.category)" :key="sub" :label="sub" :value="sub" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -66,7 +71,16 @@
 
     <!-- 文档列表 -->
     <el-card shadow="never">
-      <el-table :data="documents" v-loading="loading" stripe>
+      <div v-if="selectedRows.length" class="batch-toolbar" style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #f5f7fa; border-radius: 4px; margin-bottom: 12px; flex-wrap: wrap;">
+        <span style="font-size: 13px; color: #606266;">已选 {{ selectedRows.length }} 项</span>
+        <el-button size="small" type="success" @click="batchToggleSelected(true)">批量启用</el-button>
+        <el-button size="small" type="warning" @click="batchToggleSelected(false)">批量禁用</el-button>
+        <el-button size="small" type="primary" @click="openBatchCategoryDialog">批量改分类</el-button>
+        <el-button size="small" type="danger" @click="batchDeleteSelected">批量删除</el-button>
+        <el-button size="small" @click="selectedRows = []">取消选择</el-button>
+      </div>
+      <el-table :data="documents" v-loading="loading" stripe @selection-change="onSelectionChange">
+        <el-table-column type="selection" width="48" />
         <el-table-column label="资料名称" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ displayName(row) }}</template>
         </el-table-column>
@@ -75,9 +89,10 @@
             <el-tag size="small" :type="fileTypeTag(row.source_file)">{{ fileTypeLabel(row.source_file) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="category" label="分类" width="120">
+        <el-table-column prop="category" label="分类" width="170">
           <template #default="{ row }">
             <el-tag size="small" :type="categoryType(row.category)">{{ row.category }}</el-tag>
+            <el-tag v-if="row.sub_category" size="small" type="info" style="margin-left: 4px;">{{ row.sub_category }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="page" label="页码" width="80" align="center" />
@@ -149,6 +164,11 @@
             <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
           </el-select>
         </el-form-item>
+        <el-form-item label="子分类">
+          <el-select v-model="uploadForm.sub_category" allow-create filterable clearable placeholder="选填，如：词汇 / 真题 / 高数" style="width: 100%">
+            <el-option v-for="sub in subOptionsFor(uploadForm.category)" :key="sub" :label="sub" :value="sub" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="uploadVisible = false">取消</el-button>
@@ -157,7 +177,7 @@
     </el-dialog>
 
     <!-- 批量上传对话框 -->
-    <el-dialog v-model="batchUploadVisible" title="批量上传文件" width="600px" destroy-on-close>
+    <el-dialog v-model="batchUploadVisible" title="批量上传文件" width="640px" destroy-on-close>
       <el-form label-width="80px">
         <el-form-item label="选择文件">
           <el-upload
@@ -165,6 +185,7 @@
             action=""
             :auto-upload="false"
             multiple
+            :disabled="uploading"
             :on-change="handleFileSelect"
             :on-remove="handleFileRemove"
             drag
@@ -182,19 +203,79 @@
             <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="已选文件">
-          <div v-if="batchFiles.length">
-            <el-tag v-for="file in batchFiles.slice(0, 10)" :key="file.name" class="mr-2" size="small">
-              {{ file.name }}
-            </el-tag>
-            <span v-if="batchFiles.length > 10">等 {{ batchFiles.length }} 个文件</span>
+        <el-form-item label="子分类">
+          <el-select v-model="uploadForm.sub_category" allow-create filterable clearable placeholder="选填，如：词汇 / 真题 / 高数" style="width: 100%">
+            <el-option v-for="sub in subOptionsFor(uploadForm.category)" :key="sub" :label="sub" :value="sub" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="batchFiles.length" label="上传进度">
+          <div style="width: 100%">
+            <el-progress
+              :percentage="batchProgress"
+              :stroke-width="14"
+              :status="batchProgress === 100 ? (hasBatchFailed ? 'warning' : 'success') : undefined"
+            />
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #909399; margin-top: 6px;">
+              <span>已完成 {{ batchSuccessCount + batchFailedCount }}/{{ batchFiles.length }}</span>
+              <span v-if="batchUploading">正在上传，请稍候…</span>
+              <span v-else-if="hasBatchFailed">失败 {{ batchFailedCount }} 个，可重试</span>
+              <span v-else-if="batchProgress === 100">全部完成</span>
+            </div>
           </div>
-          <span v-else class="text-muted">未选择文件</span>
+        </el-form-item>
+        <el-form-item v-if="batchFiles.length" label="文件列表">
+          <div style="width: 100%; max-height: 240px; overflow-y: auto; border: 1px solid #ebeef5; border-radius: 4px;">
+            <div
+              v-for="(f, idx) in batchFiles"
+              :key="idx"
+              style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #f2f3f5;"
+            >
+              <el-icon v-if="f.status === 'uploading'" class="is-loading" style="color: #409eff; font-size: 16px; margin-top: 2px;"><Loading /></el-icon>
+              <el-icon v-else-if="f.status === 'success'" style="color: #67c23a; font-size: 16px; margin-top: 2px;"><CircleCheckFilled /></el-icon>
+              <el-icon v-else-if="f.status === 'failed'" style="color: #f56c6c; font-size: 16px; margin-top: 2px;"><CircleCloseFilled /></el-icon>
+              <el-icon v-else style="color: #909399; font-size: 16px; margin-top: 2px;"><Document /></el-icon>
+              <div style="flex: 1; min-width: 0;">
+                <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 20px;">
+                  <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" :title="f.name">{{ f.name }}</span>
+                  <span v-if="f.status === 'uploading' && f.progress > 0" style="color: #409eff; white-space: nowrap;">{{ f.progress }}%</span>
+                  <span v-else-if="f.status === 'uploading'" style="color: #409eff; white-space: nowrap;">上传中</span>
+                  <span v-else-if="f.status === 'failed'" style="color: #f56c6c; white-space: nowrap;">失败</span>
+                  <span v-else-if="f.status === 'success'" style="color: #67c23a; white-space: nowrap;">成功</span>
+                  <span v-else style="color: #909399; white-space: nowrap;">等待中</span>
+                </div>
+                <div v-if="f.status === 'uploading'" style="height: 4px; background: #e4e7ed; border-radius: 2px; margin-top: 6px; overflow: hidden;">
+                  <div :style="{ width: (f.progress || 0) + '%', height: '100%', background: '#409eff', borderRadius: '2px', transition: 'width 0.3s ease' }"></div>
+                </div>
+                <div v-else-if="f.status === 'failed'" style="font-size: 12px; color: #f56c6c; margin-top: 2px; word-break: break-all;">{{ f.error }}</div>
+              </div>
+            </div>
+          </div>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="batchUploadVisible = false">取消</el-button>
-        <el-button type="primary" :loading="uploading" @click="uploadBatchFiles">批量上传</el-button>
+        <el-button v-if="hasBatchFailed && !batchUploading" type="warning" @click="retryFailedBatch">重试失败</el-button>
+        <el-button @click="batchUploadVisible = false">关闭</el-button>
+        <el-button type="primary" :loading="uploading" :disabled="batchUploading" @click="uploadBatchFiles">批量上传</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量改分类对话框 -->
+    <el-dialog v-model="batchCategoryVisible" title="批量修改分类" width="420px" destroy-on-close>
+      <el-form :model="batchCatForm" label-width="80px">
+        <el-form-item label="目标分类">
+          <el-select v-model="batchCatForm.category" placeholder="选择一级分类" style="width: 100%" @change="onBatchCatCategoryChange">
+            <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="子分类">
+          <el-select v-model="batchCatForm.sub_category" allow-create filterable clearable placeholder="选填，如：词汇 / 真题 / 高数" style="width: 100%">
+            <el-option v-for="sub in subOptionsFor(batchCatForm.category)" :key="sub" :label="sub" :value="sub" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchCategoryVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitBatchCategory">确定</el-button>
       </template>
     </el-dialog>
 
@@ -207,6 +288,11 @@
         <el-form-item label="分类">
           <el-select v-model="form.category" placeholder="选择分类" style="width: 100%">
             <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="子分类">
+          <el-select v-model="form.sub_category" allow-create filterable clearable placeholder="选填，如：词汇 / 真题 / 高数" style="width: 100%">
+            <el-option v-for="sub in subOptionsFor(form.category)" :key="sub" :label="sub" :value="sub" />
           </el-select>
         </el-form-item>
         <el-form-item label="启用状态">
@@ -261,7 +347,7 @@
 <script setup>
 import { ref, onMounted, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Refresh, Document, Upload, Folder } from '@element-plus/icons-vue'
+import { Plus, Refresh, Document, Upload, Folder, Loading, CircleCheckFilled, CircleCloseFilled } from '@element-plus/icons-vue'
 import { knowledgeApi } from '@/api/knowledge'
 
 const loading = ref(false)
@@ -300,17 +386,48 @@ const fileTypeTag = (sourceFile) => {
   const ext = sourceFile.toLowerCase().match(/\.(\w+)$/)?.[1]
   return { pdf: 'danger', docx: 'warning', doc: 'warning', md: 'success', txt: 'info' }[ext] || 'info'
 }
-const uploadForm = reactive({ category: 'general', file: null })
+const uploadForm = reactive({ category: 'general', sub_category: '', file: null })
+// 批量上传：batchFiles 每项 { raw, name, size, status, error, progress }
+// status: pending 排队中 / uploading 上传中 / success 成功 / failed 失败
 const batchFiles = ref([])
+const batchProgress = computed(() => {
+  if (!batchFiles.value.length) return 0
+  const done = batchFiles.value.filter(f => f.status === 'success' || f.status === 'failed').length
+  return Math.round((done / batchFiles.value.length) * 100)
+})
+const batchSuccessCount = computed(() => batchFiles.value.filter(f => f.status === 'success').length)
+const batchFailedCount = computed(() => batchFiles.value.filter(f => f.status === 'failed').length)
+const hasBatchFailed = computed(() => batchFailedCount.value > 0)
+const batchUploading = computed(() => batchFiles.value.some(f => f.status === 'uploading'))
 const singleUploadRef = ref(null)
 const batchUploadRef = ref(null)
 
-const filters = reactive({ keyword: '', category: '', enabled: null })
+const filters = reactive({ keyword: '', category: '', sub_category: '', enabled: null })
 const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
+
+// 批量操作
+const selectedRows = ref([])
+const subCategories = ref({})
+const batchCategoryVisible = ref(false)
+const batchCatForm = reactive({ category: '', sub_category: '' })
+// 根据一级分类返回可用的二级分类候选
+const subOptionsFor = (cat) => (subCategories.value[cat] || []).filter(Boolean)
+
+const onCategoryFilterChange = () => {
+  filters.sub_category = ''
+  loadDocuments()
+}
+const onBatchCatCategoryChange = () => {
+  batchCatForm.sub_category = ''
+}
+const onSelectionChange = (rows) => {
+  selectedRows.value = rows
+}
 
 const form = reactive({
   guide_name: '',
   category: 'general',
+  sub_category: '',
   content: '',
   page: 0,
   tags: [],
@@ -346,6 +463,7 @@ const loadDocuments = async () => {
       page: pagination.page,
       page_size: pagination.pageSize,
       category: filters.category || undefined,
+      sub_category: filters.sub_category || undefined,
       keyword: filters.keyword || undefined,
       enabled: filters.enabled
     })
@@ -363,6 +481,7 @@ const loadStats = async () => {
     stats.value = await knowledgeApi.getStatistics()
     const cats = await knowledgeApi.getCategories()
     categories.value = cats.categories || []
+    subCategories.value = cats.sub_categories || {}
   } catch (e) {
     console.error('加载统计失败', e)
   }
@@ -378,24 +497,34 @@ const editDocument = (row) => {
 
 const openUploadDialog = () => {
   uploadVisible.value = true
-  Object.assign(uploadForm, { category: 'general' })
+  Object.assign(uploadForm, { category: 'general', sub_category: '' })
 }
 
 const openBatchUploadDialog = () => {
   batchUploadVisible.value = true
   batchFiles.value = []
+  uploadForm.sub_category = ''
 }
 
 const handleSingleFileChange = (file) => {
   uploadForm.file = file.raw
 }
 
+const toBatchItem = (f) => ({
+  raw: f.raw,
+  name: f.name,
+  size: f.size,
+  status: 'pending',
+  error: '',
+  progress: 0,
+})
+
 const handleFileSelect = (file, fileList) => {
-  batchFiles.value = fileList.map(f => f.raw)
+  batchFiles.value = fileList.map(toBatchItem)
 }
 
 const handleFileRemove = (file, fileList) => {
-  batchFiles.value = fileList.map(f => f.raw)
+  batchFiles.value = fileList.map(toBatchItem)
 }
 
 const uploadSingleFile = async () => {
@@ -408,6 +537,7 @@ const uploadSingleFile = async () => {
     const formData = new FormData()
     formData.append('file', uploadForm.file)
     formData.append('category', uploadForm.category)
+    if (uploadForm.sub_category) formData.append('sub_category', uploadForm.sub_category)
     
     const res = await knowledgeApi.uploadSingle(formData)
     ElMessage.success(res.message || '上传成功')
@@ -425,22 +555,112 @@ const uploadBatchFiles = async () => {
     ElMessage.warning('请选择文件')
     return
   }
+  const files = batchFiles.value
+  files.forEach(f => { f.status = 'pending'; f.error = ''; f.progress = 0 })
   uploading.value = true
-  try {
-    const formData = new FormData()
-    batchFiles.value.forEach(file => {
-      formData.append('files', file)
-    })
-    formData.append('category', uploadForm.category)
-    
-    const res = await knowledgeApi.uploadBatch(formData)
-    ElMessage.success(`上传完成：成功 ${res.success} 个，失败 ${res.failed} 个`)
+  // 并发 3 逐个上传：每个文件独立进度与结果，避免大批量单请求超时/无反馈
+  const CONCURRENCY = 3
+  let next = 0
+  const worker = async () => {
+    while (next < files.length) {
+      const f = files[next++]
+      if (f.status === 'success') continue
+      f.status = 'uploading'
+      f.progress = 0
+      try {
+        const formData = new FormData()
+        formData.append('file', f.raw)
+        formData.append('category', uploadForm.category)
+        if (uploadForm.sub_category) formData.append('sub_category', uploadForm.sub_category)
+        await knowledgeApi.uploadSingle(formData, (evt) => {
+          if (evt.total) f.progress = Math.round((evt.loaded / evt.total) * 100)
+        })
+        f.status = 'success'
+        f.progress = 100
+      } catch (e) {
+        f.status = 'failed'
+        f.error = (e.response && e.response.data && (e.response.data.detail || e.response.data.message)) || '上传失败'
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length) }, worker))
+  uploading.value = false
+  if (batchFailedCount.value === 0) {
+    ElMessage.success(`全部 ${batchSuccessCount.value} 个文件上传完成`)
     batchUploadVisible.value = false
     refreshData()
+  } else {
+    ElMessage.warning(`上传完成：成功 ${batchSuccessCount.value} 个，失败 ${batchFailedCount.value} 个，可查看失败原因或重试`)
+  }
+}
+
+const retryFailedBatch = () => {
+  batchFiles.value.forEach(f => { if (f.status === 'failed') { f.status = 'pending'; f.error = ''; f.progress = 0 } })
+  uploadBatchFiles()
+}
+
+// ---------- 批量操作 ----------
+const batchToggleSelected = async (enabled) => {
+  const ids = selectedRows.value.map(r => r.document_id)
+  if (!ids.length) return
+  try {
+    const res = await knowledgeApi.batchToggle({ document_ids: ids, enabled })
+    ElMessage.success(`已${enabled ? '启用' : '禁用'} ${res.updated} 个文档`)
+    selectedRows.value = []
+    loadDocuments()
   } catch (e) {
-    ElMessage.error('批量上传失败')
+    ElMessage.error('批量更新状态失败')
+  }
+}
+
+const batchDeleteSelected = async () => {
+  const ids = selectedRows.value.map(r => r.document_id)
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm(`确定删除选中的 ${ids.length} 个文档？删除后不可恢复。`, '批量删除确认', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    const res = await knowledgeApi.batchDelete({ document_ids: ids })
+    ElMessage.success(`已删除 ${res.deleted} 个文档`)
+    selectedRows.value = []
+    loadDocuments()
+    loadStats()
+  } catch (e) {
+    ElMessage.error('批量删除失败')
+  }
+}
+
+const openBatchCategoryDialog = () => {
+  if (!selectedRows.value.length) return
+  batchCatForm.category = ''
+  batchCatForm.sub_category = ''
+  batchCategoryVisible.value = true
+}
+
+const submitBatchCategory = async () => {
+  if (!batchCatForm.category) {
+    ElMessage.warning('请选择目标分类')
+    return
+  }
+  const ids = selectedRows.value.map(r => r.document_id)
+  submitting.value = true
+  try {
+    const res = await knowledgeApi.batchCategory({
+      document_ids: ids,
+      category: batchCatForm.category,
+      sub_category: batchCatForm.sub_category || '',
+    })
+    ElMessage.success(`已更新 ${res.updated} 个文档的分类`)
+    batchCategoryVisible.value = false
+    selectedRows.value = []
+    loadDocuments()
+    loadStats()
+  } catch (e) {
+    ElMessage.error('批量修改分类失败')
   } finally {
-    uploading.value = false
+    submitting.value = false
   }
 }
 

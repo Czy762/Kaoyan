@@ -67,6 +67,7 @@
             <el-tag size="small" :type="getCategoryType(guide.category)" effect="plain">
               {{ guide.category || 'general' }}
             </el-tag>
+            <el-tag v-if="guide.sub_category" size="small" type="info" effect="plain">{{ guide.sub_category }}</el-tag>
             <template v-if="guide.page_count && guide.page_count > 0">
               <el-icon :size="12"><Document /></el-icon>
               <span>{{ guide.page_count }} 页</span>
@@ -89,6 +90,7 @@
           <el-tag v-if="currentGuide?.category" :type="getCategoryType(currentGuide.category)" effect="light">
             {{ currentGuide.category }}
           </el-tag>
+          <el-tag v-if="currentGuide?.sub_category" type="info" effect="light">{{ currentGuide.sub_category }}</el-tag>
           <span v-if="currentGuide?.source_file" class="source-tag">📄 {{ currentGuide.source_file }}</span>
           <span v-if="currentGuide?.page_count" class="page-tag">共 {{ currentGuide.page_count }} 页</span>
         </div>

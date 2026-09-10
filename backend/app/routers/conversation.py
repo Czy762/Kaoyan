@@ -125,7 +125,7 @@ async def _build_citations(mongo: Any, rag_hits: list[dict[str, Any]]) -> list[d
             d.get("document_id"): d
             async for d in (await get_collection("knowledge_documents")).find(
                 {"document_id": {"$in": hit_ids}},
-                {"document_id": 1, "guide_name": 1, "source_file": 1},
+                {"document_id": 1, "guide_name": 1, "source_file": 1, "category": 1, "sub_category": 1},
             )
         } if hit_ids else {}
         for h in rag_hits:
@@ -140,7 +140,8 @@ async def _build_citations(mongo: Any, rag_hits: list[dict[str, Any]]) -> list[d
                 "guide_name": doc.get("guide_name", "") or h.get("guide_name", ""),
                 "source_file": source_file,
                 "page": page,
-                "category": h.get("category", ""),
+                "category": h.get("category", "") or doc.get("category", ""),
+                "sub_category": doc.get("sub_category", ""),
                 "preview_url": f"/api/knowledge/documents/{doc_id}/file-preview",
                 "file_url": f"/uploads/knowledge/{source_file}#page={max(page, 1)}" if source_file else "",
             })
@@ -405,7 +406,7 @@ async def _citations_from_evidence(mongo: Any, evidence: list[Any]) -> list[dict
             d.get("document_id"): d
             async for d in (await get_collection("knowledge_documents")).find(
                 {"document_id": {"$in": doc_ids}},
-                {"document_id": 1, "guide_name": 1, "source_file": 1},
+                {"document_id": 1, "guide_name": 1, "source_file": 1, "category": 1, "sub_category": 1},
             )
         } if doc_ids else {}
         for item in evidence:
@@ -420,7 +421,8 @@ async def _citations_from_evidence(mongo: Any, evidence: list[Any]) -> list[dict
                 "guide_name": doc.get("guide_name", "") or item.title,
                 "source_file": source_file,
                 "page": page,
-                "category": item.category,
+                "category": item.category or doc.get("category", ""),
+                "sub_category": doc.get("sub_category", ""),
                 "preview_url": f"/api/knowledge/documents/{doc_id}/file-preview",
                 "file_url": f"/uploads/knowledge/{source_file}#page={page}" if source_file else "",
             })

@@ -269,6 +269,15 @@ async def _log_audit(admin: dict, level: str, category: str, message: str, detai
     })
 
 
+def _fmt_ts(value) -> Optional[str]:
+    """把 Mongo Date / datetime / str / None 统一为 ISO 字符串。"""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
+
+
 async def _user_doc_to_out(doc: dict) -> UserAdminOut:
     return UserAdminOut(
         id=doc["id"],
@@ -276,7 +285,7 @@ async def _user_doc_to_out(doc: dict) -> UserAdminOut:
         role=doc["role"],
         display_name=doc.get("display_name"),
         frozen=bool(doc.get("frozen", False)),
-        created_at=doc.get("created_at"),
+        created_at=_fmt_ts(doc.get("created_at")),
     )
 
 

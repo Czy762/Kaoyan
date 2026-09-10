@@ -26,7 +26,7 @@ class IntentRouter:
         ),
         (
             Intent.KNOWLEDGE_QA,
-            ("知识点", "考点", "概念", "定义", "公式", "定理", "原理", "法则", "是什么", "什么意思", "区别", "总结", "讲解", "答疑", "怎么理解"),
+            ("知识点", "考点", "概念", "定义", "公式", "定理", "原理", "法则", "是什么", "什么意思", "区别", "总结", "讲解", "答疑", "怎么理解", "词汇", "单词", "语法", "长难句", "高频", "背诵", "记忆方法"),
         ),
     )
 
@@ -41,7 +41,8 @@ class IntentRouter:
 
     def graph_for(self, intent: Intent) -> TaskGraph:
         graphs: dict[Intent, TaskGraph] = {
-            Intent.GENERAL_QA: TaskGraph((), (AgentName.ANSWER,)),
+            # 通用问答也先检索知识库（RAG 本色）：有证据则溯源回答，无证据模型兜底
+            Intent.GENERAL_QA: TaskGraph((AgentName.RETRIEVAL,), (AgentName.ANSWER,)),
             Intent.PERSONALIZED_QA: TaskGraph(
                 (AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.ANSWER,)
             ),

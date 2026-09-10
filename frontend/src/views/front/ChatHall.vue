@@ -82,19 +82,27 @@
             </ul>
             <!-- 显示溯源标注 -->
             <div v-if="message.citations?.length" class="citations-box">
-              <div class="citations-label">📚 知识来源：</div>
+              <div class="citations-label">📚 知识来源（点击打开参考文件）：</div>
               <div class="citations-list">
-                <el-tag
+                <div
                   v-for="cite in message.citations"
                   :key="cite.document_id + '-' + cite.page"
-                  size="small"
-                  type="info"
-                  class="citation-tag"
-                  title="点击查看原文对应页"
-                  @click="openCitation(cite)"
+                  class="citation-item"
                 >
-                  📄 {{ cite.guide_name }}<template v-if="cite.page"> (第{{ cite.page }}页)</template>
-                </el-tag>
+                  <el-tag
+                    size="small"
+                    type="info"
+                    class="citation-tag"
+                    title="点击查看原文对应页"
+                    @click="openCitation(cite)"
+                  >
+                    📄 {{ cite.guide_name }}<template v-if="cite.page"> (第{{ cite.page }}页)</template>
+                  </el-tag>
+                  <span v-if="cite.file_url" class="citation-file" title="点击打开参考文件" @click="openCitation(cite)">
+                    📎 {{ cite.file_url.split('#')[0] }}
+                  </span>
+                  <span v-else class="citation-file muted">{{ cite.source_file || '无文件地址' }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -475,6 +483,23 @@ onBeforeUnmount(() => chatStore.cancelStream())
   flex-wrap: wrap;
   gap: 6px;
 }
+.citation-item {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+}
+.citation-file {
+  font-size: 11px;
+  color: var(--color-primary);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+  &:hover { text-decoration: underline; }
+}
+.citation-file.muted { color: var(--color-text-secondary); cursor: default; }
 .citation-tag {
   cursor: pointer;
   transition: all 0.2s;

@@ -170,7 +170,10 @@ class KnowledgeIngestor:
         self._service = knowledge_service
         self._embedding_client = embedding_client
 
-    async def ingest_file(self, file_path: str | Path, category: str = "general", display_name: str | None = None) -> dict:
+    async def ingest_file(
+        self, file_path: str | Path, category: str = "general",
+        display_name: str | None = None, sub_category: str = "",
+    ) -> dict:
         """导入单个文件到知识库。display_name：用户原始文件名（去扩展名），避免使用 uuid 重命名后的编号。"""
         path = Path(file_path)
 
@@ -193,6 +196,7 @@ class KnowledgeIngestor:
             "document_id": document_id,
             "guide_name": guide_name,
             "category": category,
+            "sub_category": sub_category,
             "content": content,
             "page": 0,
             "enabled": True,

@@ -6,8 +6,11 @@ import json
 import logging
 import re
 from typing import Any, Optional
+from datetime import datetime, timezone
 
 from pymilvus import MilvusClient
+
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +151,7 @@ class KnowledgeService:
         page: int = 1,
         page_size: int = 20,
         category: str | None = None,
+        sub_category: str | None = None,
         keyword: str = "",
     ) -> dict:
         """获取知识库文档列表。"""
@@ -158,6 +162,8 @@ class KnowledgeService:
             query: dict[str, Any] = {}
             if category:
                 query["category"] = category
+            if sub_category:
+                query["sub_category"] = sub_category
             if keyword:
                 query["$or"] = [
                     {"guide_name": {"$regex": keyword, "$options": "i"}},
@@ -191,12 +197,12 @@ class KnowledgeService:
             raise RuntimeError("数据库未连接")
         try:
             import uuid
-            from datetime import datetime, timezone
 
             doc = {
                 "document_id": data.get("document_id", f"doc-{uuid.uuid4().hex[:8]}"),
                 "guide_name": data.get("guide_name", ""),
                 "category": data.get("category", "general"),
+                "sub_category": data.get("sub_category", ""),
                 "content": _sanitize_text(data.get("content", "")),
                 "page": data.get("page", 0),
                 "enabled": data.get("enabled", True),
@@ -224,6 +230,7 @@ class KnowledgeService:
             update_fields = {
                 "guide_name": data.get("guide_name"),
                 "category": data.get("category"),
+                "sub_category": data.get("sub_category"),
                 "content": _sanitize_text(data.get("content", "")),
                 "page": data.get("page", 0),
                 "enabled": data.get("enabled"),
@@ -241,18 +248,20 @@ class KnowledgeService:
             return None
 
     async def delete_document(self, document_id: str) -> bool:
-        """删除知识库文档。"""
+        """删除知识库文档（同步清理 Milvus 向量，避免幽灵命中）。"""
         if self._db is None:
             return False
         try:
             result = await self._db.knowledge_documents.delete_one({"document_id": document_id})
+            if result.deleted_count > 0:
+                await _milvus_delete_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id)
             return result.deleted_count > 0
         except Exception as e:
             logger.error(f"删除文档失败: {e}")
             return False
 
     async def toggle_document(self, document_id: str) -> dict | None:
-        """切换文档启用状态。"""
+        """切换文档启用状态（同步 Milvus 向量 enabled，保证检索过滤一致）。"""
         if self._db is None:
             return None
         try:
@@ -264,10 +273,78 @@ class KnowledgeService:
                 {"document_id": document_id},
                 {"$set": {"enabled": new_enabled, "updated_at": datetime.now(timezone.utc)}},
             )
+            await _milvus_patch_doc_sync(
+                settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
+                {"enabled": new_enabled},
+            )
             return await self.get_document(document_id)
         except Exception as e:
             logger.error(f"切换文档状态失败: {e}")
             return None
+
+    async def batch_delete_documents(self, document_ids: list[str]) -> int:
+        """批量删除文档（同步清理 Milvus 向量）。"""
+        if self._db is None:
+            return 0
+        try:
+            result = await self._db.knowledge_documents.delete_many(
+                {"document_id": {"$in": document_ids}}
+            )
+            if result.deleted_count > 0:
+                for document_id in document_ids:
+                    await _milvus_delete_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id)
+            return result.deleted_count
+        except Exception as e:
+            logger.error(f"批量删除文档失败: {e}")
+            return 0
+
+    async def batch_toggle_documents(self, document_ids: list[str], enabled: bool) -> int:
+        """批量启用/禁用文档（同步 Milvus 向量 enabled）。"""
+        if self._db is None:
+            return 0
+        try:
+            result = await self._db.knowledge_documents.update_many(
+                {"document_id": {"$in": document_ids}},
+                {"$set": {"enabled": enabled, "updated_at": datetime.now(timezone.utc)}},
+            )
+            if result.modified_count > 0:
+                for document_id in document_ids:
+                    await _milvus_patch_doc_sync(
+                        settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
+                        {"enabled": enabled},
+                    )
+            return result.modified_count
+        except Exception as e:
+            logger.error(f"批量更新文档状态失败: {e}")
+            return 0
+
+    async def batch_category_documents(
+        self, document_ids: list[str], category: str, sub_category: str
+    ) -> int:
+        """批量修改文档分类（一级 + 二级，同步 Milvus 向量 category）。"""
+        if self._db is None:
+            return 0
+        try:
+            result = await self._db.knowledge_documents.update_many(
+                {"document_id": {"$in": document_ids}},
+                {
+                    "$set": {
+                        "category": category,
+                        "sub_category": sub_category,
+                        "updated_at": datetime.now(timezone.utc),
+                    }
+                },
+            )
+            if result.modified_count > 0:
+                for document_id in document_ids:
+                    await _milvus_patch_doc_sync(
+                        settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
+                        {"category": category},
+                    )
+            return result.modified_count
+        except Exception as e:
+            logger.error(f"批量修改分类失败: {e}")
+            return 0
 
     async def get_preview(self, document_id: str) -> dict | None:
         """获取文档预览（前 2000 字）。"""
@@ -370,11 +447,14 @@ async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
             ]
             schema = CollectionSchema(fields=fields, description="知识库向量集合")
             mclient.create_collection(collection, schema=schema)
-            mclient.create_index(
-                collection, "dense_vector",
-                {"index_type": "AUTOINDEX", "metric_type": "COSINE", "params": {}},
-            )
-            logger.info(f"Milvus 集合 {collection} 已创建, dim={dim}")
+            # pymilvus 3.x：create_index 需 IndexParams 对象（dict 已弃用）
+            from pymilvus.milvus_client.index import IndexParams
+
+            index_params = IndexParams()
+            index_params.add_index(field_name="dense_vector", index_type="FLAT", metric_type="COSINE")
+            mclient.create_index(collection, index_params)
+            mclient.load_collection(collection)
+            logger.info(f"Milvus 集合 {collection} 已创建并加载, dim={dim}")
         rows = [{
             "chunk_id": f"chunk-{uuid.uuid4().hex[:12]}",
             "document_id": doc.get("document_id", ""),
@@ -387,7 +467,58 @@ async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
         } for chunk, vec in zip(chunks, vectors)]
         if rows:
             mclient.insert(collection_name=collection, data=rows)
+            mclient.flush(collection)
             logger.info(f"向量化完成: {doc.get('guide_name', '')} 共 {len(rows)} 块")
+
+    await asyncio.to_thread(_work)
+
+
+async def _milvus_delete_sync(uri: str, collection: str, document_id: str) -> None:
+    """按 document_id 删除 Milvus 中的全部 chunk（独立线程，失败仅告警）。"""
+    import asyncio
+
+    def _work():
+        try:
+            from pymilvus import MilvusClient
+            mclient = MilvusClient(uri=uri, timeout=5)
+            if mclient.has_collection(collection):
+                mclient.delete(collection_name=collection, filter=f'document_id == "{document_id}"')
+                mclient.flush(collection)
+        except Exception as e:
+            logger.warning(f"Milvus 删除向量失败: {e}")
+
+    await asyncio.to_thread(_work)
+
+
+async def _milvus_patch_doc_sync(uri: str, collection: str, document_id: str, fields: dict) -> None:
+    """按 document_id 更新 Milvus 中该文档全部 chunk 的指定字段（独立线程，失败仅告警）。
+
+    用于启禁用（enabled）、改分类（category）等与 Mongo 的一致性同步。
+    """
+    import asyncio
+
+    def _work():
+        try:
+            from pymilvus import MilvusClient
+            mclient = MilvusClient(uri=uri, timeout=5)
+            if not mclient.has_collection(collection):
+                return
+            rows = mclient.query(
+                collection,
+                filter=f'document_id == "{document_id}"',
+                output_fields=["chunk_id", "document_id", "dense_vector", "content", "page", "guide_name", "category", "enabled"],
+            )
+            if not rows:
+                logger.info(f"Milvus 字段同步跳过: {document_id} 无向量")
+                return
+            for row in rows:
+                row.update(fields)
+            up = mclient.upsert(collection_name=collection, data=rows)
+            logger.info(f"Milvus 字段同步 upsert: {document_id} rows={len(rows)} ret={up}")
+            mclient.flush(collection)
+            logger.info(f"Milvus 字段同步 flush 完成: {document_id}")
+        except Exception as e:
+            logger.warning(f"Milvus 字段同步失败: {e}")
 
     await asyncio.to_thread(_work)
 
@@ -399,9 +530,9 @@ async def _milvus_search(
     limit: int,
     filter_expr: str = "",
 ) -> list[dict]:
-    """执行 Milvus 向量检索。"""
+    """执行 Milvus 向量检索（pymilvus 3.x search 为同步调用）。"""
     try:
-        results = await client.search(
+        results = client.search(
             collection_name=collection_name,
             data=[vector],
             anns_field="dense_vector",
@@ -432,6 +563,7 @@ async def _doc_to_out(doc: dict) -> dict:
         "document_id": doc.get("document_id", ""),
         "guide_name": doc.get("guide_name", ""),
         "category": doc.get("category", "general"),
+        "sub_category": doc.get("sub_category", ""),
         "content": doc.get("content", ""),
         "page": doc.get("page", 0),
         "enabled": doc.get("enabled", True),
@@ -447,12 +579,21 @@ _instance: Optional[KnowledgeService] = None
 
 
 def get_knowledge_service() -> KnowledgeService:
-    """获取知识库服务实例。单例，直接注入 MongoDB 客户端避免懒加载失败。"""
+    """获取知识库服务实例。单例，注入 MongoDB + Milvus 客户端（Milvus 不可用时回退 BM25）。"""
     global _instance
     if _instance is None:
         from motor.motor_asyncio import AsyncIOMotorClient
         from app.core.config import settings
         client = AsyncIOMotorClient(settings.MONGODB_URI)
         db = client[settings.MONGODB_DATABASE]
-        _instance = KnowledgeService(db=db)
+        milvus = None
+        try:
+            from pymilvus import MilvusClient
+            milvus = MilvusClient(uri=settings.MILVUS_URI, timeout=5)
+            collection_name = getattr(settings, "MILVUS_COLLECTION", None) or "knowledge_embeddings"
+            if milvus.has_collection(collection_name):
+                milvus.load_collection(collection_name)
+        except Exception as exc:
+            logger.warning("Milvus 客户端初始化失败，将回退 BM25 检索: %s", exc)
+        _instance = KnowledgeService(db=db, milvus_client=milvus)
     return _instance

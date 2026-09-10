@@ -17,9 +17,10 @@ export const knowledgeApi = {
   getDownloadUrl: (id) => `/api/knowledge/documents/${id}/download?token=${encodeURIComponent(localStorage.getItem('token') || '')}`,
   // PDF在线预览（兼容旧调用，内部转发到 file-preview）
   getPDFUrl: (id) => `/api/knowledge/documents/${id}/pdf-preview?token=${encodeURIComponent(localStorage.getItem('token') || '')}`,
-  // 文件上传
-  uploadSingle: (formData) => request.post('/knowledge/upload', formData, {
+  // 文件上传（onProgress 可选：axios 上传进度回调，用于进度条/动画）
+  uploadSingle: (formData, onProgress) => request.post('/knowledge/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress: onProgress,
   }),
   uploadBatch: (formData) => request.post('/knowledge/upload-batch', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
@@ -27,4 +28,8 @@ export const knowledgeApi = {
   ingestDirectory: (directory, category) => request.post('/knowledge/ingest-directory', null, {
     params: { directory, category },
   }),
+  // 批量操作
+  batchDelete: (data) => request.post('/knowledge/documents/batch-delete', data),
+  batchToggle: (data) => request.post('/knowledge/documents/batch-toggle', data),
+  batchCategory: (data) => request.post('/knowledge/documents/batch-category', data),
 }

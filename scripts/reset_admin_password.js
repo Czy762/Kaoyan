@@ -1,4 +1,4 @@
-db.getSiblingDB("shanshi").users.updateOne(
-  { username: "admin" },
-  { $set: { password_hash: "$2b$12$YYrEBbr30ByZDsrWKPj1lO2xs4bFJPSKnf6uRrTMYRUWLNeHp5Msi" } }
-)
+// 管理员密码重置请使用 scripts/init_admin.py：
+//   docker cp scripts/init_admin.py kaoyan-backend:/tmp/init_admin.py
+//   docker exec kaoyan-backend python /tmp/init_admin.py
+// 默认账号：admin / admin123456

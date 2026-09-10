@@ -1,0 +1,458 @@
+"""知识检索服务：Milvus 向量检索 + MongoDB 文档管理。"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+from typing import Any, Optional
+
+from pymilvus import MilvusClient
+
+logger = logging.getLogger(__name__)
+
+# 知识库集合名
+KNOWLEDGE_COLLECTION = "knowledge_embeddings"
+
+# 知识检索缓存（进程级）
+_search_cache: dict[str, list[dict]] = {}
+_CACHE_TTL = 300  # 5 分钟
+
+
+def _sanitize_text(text: str) -> str:
+    """清理文本，移除特殊字符。"""
+    if not text:
+        return ""
+    # 移除控制字符
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
+    return text.strip()[:4000]
+
+
+class KnowledgeService:
+    """知识库服务：提供检索、管理、预览功能。"""
+
+    def __init__(self, milvus_client: MilvusClient | None = None, db: Any | None = None):
+        self._milvus = milvus_client
+        self._db = db  # MongoDB database instance
+
+    @property
+    def milvus(self) -> MilvusClient | None:
+        return self._milvus
+
+    @property
+    def db(self) -> Any | None:
+        if self._db is None:
+            try:
+                from app.core.mongo_db import _mongo_client
+                if _mongo_client is not None:
+                    import os
+                    db_name = os.getenv("MONGODB_DATABASE", "shanshi")
+                    self._db = _mongo_client[db_name]
+            except Exception as e:
+                logger.warning(f"获取MongoDB数据库失败: {e}")
+        return self._db
+
+    async def search(
+        self,
+        query: str,
+        top_k: int = 5,
+        category: str | None = None,
+    ) -> list[dict]:
+        """检索知识库，返回匹配的文档片段。"""
+        if not query or not query.strip():
+            return []
+
+        query_clean = _sanitize_text(query.strip())
+        cache_key = f"{query_clean}:{top_k}:{category or ''}"
+
+        # 检查缓存
+        if cache_key in _search_cache:
+            cached = _search_cache[cache_key]
+            if cached and cached[0].get("age", 0) > 60:
+                del _search_cache[cache_key]
+            else:
+                return cached
+
+        results: list[dict] = []
+
+        # 1. Milvus 向量检索（如果可用）
+        if self._milvus:
+            try:
+                from openai import AsyncOpenAI
+                from app.core.config import settings
+
+                api_key = settings.EMBEDDING_API_KEY or settings.OPENAI_API_KEY
+                api_base = settings.EMBEDDING_API_BASE or settings.LLM_API_BASE
+                model = settings.EMBEDDING_MODEL or "nomic-ai/nomic-embed-text-v1.5"
+
+                if api_key and api_base:
+                    client = AsyncOpenAI(api_key=api_key, base_url=api_base)
+                    resp = await client.embeddings.create(
+                        model=model, input=query_clean
+                    )
+                    vector = [float(x) for x in resp.data[0].embedding]
+
+                    filter_expr = "enabled == true"
+                    if category:
+                        filter_expr += f' and category == "{category}"'
+
+                    hits = await _milvus_search(
+                        self._milvus, KNOWLEDGE_COLLECTION, vector, top_k * 2, filter_expr
+                    )
+                    for hit in hits:
+                        results.append({
+                            "source": "milvus",
+                            "score": hit.get("score", 0),
+                            "document_id": hit.get("document_id", ""),
+                            "content": _sanitize_text(hit.get("content", "")),
+                            "chunk_id": hit.get("chunk_id", ""),
+                            "page": hit.get("page", 0),
+                            "guide_name": hit.get("guide_name", ""),
+                            "category": hit.get("category", ""),
+                        })
+            except Exception as e:
+                logger.warning(f"Milvus 检索失败: {e}")
+
+        # 2. MongoDB BM25 检索（备用）
+        if self._db is not None and len(results) < top_k:
+            try:
+                cursor = self._db.knowledge_documents.find(
+                    {
+                        "enabled": True,
+                        "$text": {"$search": query_clean},
+                        **({"category": category} if category else {}),
+                    },
+                    {"score": {"$meta": "textScore"}},
+                ).sort([("score", {"$meta": "textScore"})]).limit(top_k)
+                for doc in await cursor.to_list(length=top_k):
+                    if not any(r.get("document_id") == doc.get("document_id") for r in results):
+                        results.append({
+                            "source": "mongodb",
+                            "score": doc.get("score", 0),
+                            "document_id": doc.get("document_id", ""),
+                            "content": _sanitize_text(doc.get("content", "")),
+                            "chunk_id": doc.get("chunk_id", ""),
+                            "page": doc.get("page", 0),
+                            "guide_name": doc.get("guide_name", ""),
+                            "category": doc.get("category", ""),
+                        })
+            except Exception as e:
+                logger.warning(f"MongoDB 文本检索失败: {e}")
+
+        # 缓存结果
+        _search_cache[cache_key] = results
+        return results[:top_k]
+
+    async def list_documents(
+        self,
+        page: int = 1,
+        page_size: int = 20,
+        category: str | None = None,
+        keyword: str = "",
+    ) -> dict:
+        """获取知识库文档列表。"""
+        if self._db is None:
+            return {"items": [], "total": 0, "page": page, "page_size": page_size}
+
+        try:
+            query: dict[str, Any] = {}
+            if category:
+                query["category"] = category
+            if keyword:
+                query["$or"] = [
+                    {"guide_name": {"$regex": keyword, "$options": "i"}},
+                    {"content": {"$regex": keyword, "$options": "i"}},
+                ]
+
+            total = await self._db.knowledge_documents.count_documents(query)
+            skip = (page - 1) * page_size
+            cursor = self._db.knowledge_documents.find(query).sort("updated_at", -1).skip(skip).limit(page_size)
+            items = [await _doc_to_out(doc) for doc in await cursor.to_list(length=page_size)]
+
+            return {"items": items, "total": total, "page": page, "page_size": page_size}
+        except Exception as e:
+            logger.error(f"获取文档列表失败: {e}")
+            return {"items": [], "total": 0, "page": page, "page_size": page_size}
+
+    async def get_document(self, document_id: str) -> dict | None:
+        """获取单个文档。"""
+        if self._db is None:
+            return None
+        try:
+            doc = await self._db.knowledge_documents.find_one({"document_id": document_id})
+            return await _doc_to_out(doc) if doc else None
+        except Exception as e:
+            logger.error(f"获取文档失败: {e}")
+            return None
+
+    async def create_document(self, data: dict) -> dict:
+        """创建知识库文档。"""
+        if self._db is None:
+            raise RuntimeError("数据库未连接")
+        try:
+            import uuid
+            from datetime import datetime, timezone
+
+            doc = {
+                "document_id": data.get("document_id", f"doc-{uuid.uuid4().hex[:8]}"),
+                "guide_name": data.get("guide_name", ""),
+                "category": data.get("category", "general"),
+                "content": _sanitize_text(data.get("content", "")),
+                "page": data.get("page", 0),
+                "enabled": data.get("enabled", True),
+                "tags": data.get("tags", []),
+                "source_file": data.get("source_file", ""),
+                "file_path": data.get("file_path", ""),
+                "image_count": data.get("image_count", 0),
+                "images": data.get("images", []),
+                "created_at": datetime.now(timezone.utc),
+                "updated_at": datetime.now(timezone.utc),
+            }
+            await self._db.knowledge_documents.replace_one(
+                {"document_id": doc["document_id"]}, doc, upsert=True
+            )
+            return await _doc_to_out(doc)
+        except Exception as e:
+            logger.error(f"创建文档失败: {e}")
+            raise
+
+    async def update_document(self, document_id: str, data: dict) -> dict | None:
+        """更新知识库文档。"""
+        if self._db is None:
+            return None
+        try:
+            update_fields = {
+                "guide_name": data.get("guide_name"),
+                "category": data.get("category"),
+                "content": _sanitize_text(data.get("content", "")),
+                "page": data.get("page", 0),
+                "enabled": data.get("enabled"),
+                "tags": data.get("tags", []),
+                "updated_at": datetime.now(timezone.utc),
+            }
+            result = await self._db.knowledge_documents.update_one(
+                {"document_id": document_id}, {"$set": {k: v for k, v in update_fields.items() if v is not None}}
+            )
+            if result.modified_count > 0:
+                return await self.get_document(document_id)
+            return None
+        except Exception as e:
+            logger.error(f"更新文档失败: {e}")
+            return None
+
+    async def delete_document(self, document_id: str) -> bool:
+        """删除知识库文档。"""
+        if self._db is None:
+            return False
+        try:
+            result = await self._db.knowledge_documents.delete_one({"document_id": document_id})
+            return result.deleted_count > 0
+        except Exception as e:
+            logger.error(f"删除文档失败: {e}")
+            return False
+
+    async def toggle_document(self, document_id: str) -> dict | None:
+        """切换文档启用状态。"""
+        if self._db is None:
+            return None
+        try:
+            doc = await self._db.knowledge_documents.find_one({"document_id": document_id})
+            if not doc:
+                return None
+            new_enabled = not doc.get("enabled", True)
+            await self._db.knowledge_documents.update_one(
+                {"document_id": document_id},
+                {"$set": {"enabled": new_enabled, "updated_at": datetime.now(timezone.utc)}},
+            )
+            return await self.get_document(document_id)
+        except Exception as e:
+            logger.error(f"切换文档状态失败: {e}")
+            return None
+
+    async def get_preview(self, document_id: str) -> dict | None:
+        """获取文档预览（前 2000 字）。"""
+        doc = await self.get_document(document_id)
+        if not doc:
+            return None
+        content = doc.get("content", "")
+        return {
+            **doc,
+            "preview_content": content[:2000] + ("..." if len(content) > 2000 else ""),
+            "full_content_length": len(content),
+        }
+
+    async def get_statistics(self) -> dict:
+        """获取知识库统计信息。"""
+        if self._db is None:
+            return {"total": 0, "enabled": 0, "categories": {}}
+        try:
+            total = await self._db.knowledge_documents.count_documents({})
+            enabled = await self._db.knowledge_documents.count_documents({"enabled": True})
+            categories = await self._db.knowledge_documents.aggregate([
+                {"$group": {"_id": "$category", "count": {"$sum": 1}}},
+                {"$project": {"category": "$_id", "count": 1, "_id": 0}},
+            ]).to_list(length=100)
+            return {
+                "total": total,
+                "enabled": enabled,
+                "disabled": total - enabled,
+                "categories": {c["category"]: c["count"] for c in categories},
+            }
+        except Exception as e:
+            logger.error(f"获取统计信息失败: {e}")
+            return {"total": 0, "enabled": 0, "categories": {}}
+
+    async def vectorize_document(self, doc: dict, content: str) -> None:
+        """将文档内容向量化并写入 Milvus。静默降级：失败不抛异常。"""
+        if not content or not content.strip():
+            return
+        import uuid
+        # 分块：按页面分隔符切块，再按 500 字符细切
+        page_parts = re.split(r"--- 第\d+页 ---", content)
+        chunks = []
+        for part in page_parts:
+            for i in range(0, len(part), 500):
+                seg = part[i:i + 500].strip()
+                if seg:
+                    chunks.append(seg)
+        if not chunks:
+            chunks = [content[:500].strip()]
+        if not chunks:
+            return
+        chunks = chunks[:20]  # 限制最多 20 块，控制 API 调用
+        try:
+            from openai import AsyncOpenAI
+            from app.core.config import settings
+            api_key = settings.EMBEDDING_API_KEY or settings.OPENAI_API_KEY
+            api_base = settings.EMBEDDING_API_BASE or settings.LLM_API_BASE
+            model = settings.EMBEDDING_MODEL or "nomic-ai/nomic-embed-text-v1.5"
+            if not (api_key and api_base):
+                logger.warning("向量化跳过：未配置 EMBEDDING_API_KEY/BASE")
+                return
+            emb_client = AsyncOpenAI(api_key=api_key, base_url=api_base)
+            vectors = []
+            for chunk in chunks:
+                resp = await asyncio.wait_for(
+                    emb_client.embeddings.create(model=model, input=chunk), timeout=10
+                )
+                vectors.append([float(x) for x in resp.data[0].embedding])
+            if not vectors:
+                return
+            dim = len(vectors[0])
+
+            # 连接 Milvus 并写入（在线程中执行避免阻塞事件循环，设 15s 超时）
+            await asyncio.wait_for(
+                _milvus_write_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, dim, doc, chunks, vectors),
+                timeout=15,
+            )
+        except Exception as e:
+            logger.warning(f"向量化失败（不影响入库）: {e}")
+
+
+async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
+    """在独立线程中执行同步 Milvus 操作，避免阻塞事件循环。"""
+    import asyncio
+    from pymilvus import MilvusClient, CollectionSchema, FieldSchema, DataType
+
+    def _work():
+        import uuid
+        mclient = MilvusClient(uri=uri, timeout=5)
+        if not mclient.has_collection(collection):
+            fields = [
+                FieldSchema(name="chunk_id", dtype=DataType.VARCHAR, max_length=64, is_primary=True),
+                FieldSchema(name="document_id", dtype=DataType.VARCHAR, max_length=128),
+                FieldSchema(name="dense_vector", dtype=DataType.FLOAT_VECTOR, dim=dim),
+                FieldSchema(name="content", dtype=DataType.VARCHAR, max_length=4000),
+                FieldSchema(name="page", dtype=DataType.INT64),
+                FieldSchema(name="guide_name", dtype=DataType.VARCHAR, max_length=512),
+                FieldSchema(name="category", dtype=DataType.VARCHAR, max_length=128),
+                FieldSchema(name="enabled", dtype=DataType.BOOL),
+            ]
+            schema = CollectionSchema(fields=fields, description="知识库向量集合")
+            mclient.create_collection(collection, schema=schema)
+            mclient.create_index(
+                collection, "dense_vector",
+                {"index_type": "AUTOINDEX", "metric_type": "COSINE", "params": {}},
+            )
+            logger.info(f"Milvus 集合 {collection} 已创建, dim={dim}")
+        rows = [{
+            "chunk_id": f"chunk-{uuid.uuid4().hex[:12]}",
+            "document_id": doc.get("document_id", ""),
+            "dense_vector": vec,
+            "content": chunk[:4000],
+            "page": doc.get("page", 0),
+            "guide_name": (doc.get("guide_name", "") or "")[:512],
+            "category": (doc.get("category", "") or "")[:128],
+            "enabled": True,
+        } for chunk, vec in zip(chunks, vectors)]
+        if rows:
+            mclient.insert(collection_name=collection, data=rows)
+            logger.info(f"向量化完成: {doc.get('guide_name', '')} 共 {len(rows)} 块")
+
+    await asyncio.to_thread(_work)
+
+
+async def _milvus_search(
+    client: MilvusClient,
+    collection_name: str,
+    vector: list[float],
+    limit: int,
+    filter_expr: str = "",
+) -> list[dict]:
+    """执行 Milvus 向量检索。"""
+    try:
+        results = await client.search(
+            collection_name=collection_name,
+            data=[vector],
+            anns_field="dense_vector",
+            limit=limit,
+            filter=filter_expr,
+            output_fields=["document_id", "content", "chunk_id", "page", "guide_name", "category"],
+            search_params={"metric_type": "COSINE", "params": {"radius": 0.5}},
+        )
+        items = []
+        for hits in results:
+            for hit in hits:
+                entity = hit.get("entity", {})
+                items.append({
+                    "score": hit.get("distance", 0),
+                    **entity,
+                })
+        return items
+    except Exception as e:
+        logger.warning(f"Milvus 搜索失败: {e}")
+        return []
+
+
+async def _doc_to_out(doc: dict) -> dict:
+    """文档转输出格式。"""
+    if not doc:
+        return {}
+    return {
+        "document_id": doc.get("document_id", ""),
+        "guide_name": doc.get("guide_name", ""),
+        "category": doc.get("category", "general"),
+        "content": doc.get("content", ""),
+        "page": doc.get("page", 0),
+        "enabled": doc.get("enabled", True),
+        "tags": doc.get("tags", []),
+        "source_file": doc.get("source_file", ""),
+        "created_at": doc.get("created_at", "").isoformat() if doc.get("created_at") else None,
+        "updated_at": doc.get("updated_at", "").isoformat() if doc.get("updated_at") else None,
+    }
+
+
+# 全局实例（延迟初始化）
+_instance: Optional[KnowledgeService] = None
+
+
+def get_knowledge_service() -> KnowledgeService:
+    """获取知识库服务实例。单例，直接注入 MongoDB 客户端避免懒加载失败。"""
+    global _instance
+    if _instance is None:
+        from motor.motor_asyncio import AsyncIOMotorClient
+        from app.core.config import settings
+        client = AsyncIOMotorClient(settings.MONGODB_URI)
+        db = client[settings.MONGODB_DATABASE]
+        _instance = KnowledgeService(db=db)
+    return _instance

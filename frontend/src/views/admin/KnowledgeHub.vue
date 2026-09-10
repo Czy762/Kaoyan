@@ -1,0 +1,642 @@
+<!-- Admin Knowledge Hub - CRUD management page -->
+<template>
+  <div class="knowledge-hub">
+    <div class="page-header">
+      <h2>📚 膳食知识库管理</h2>
+      <div class="header-actions">
+        <el-button type="success" @click="openUploadDialog">
+          <el-icon><Upload /></el-icon> 上传文件
+        </el-button>
+        <el-button type="primary" @click="openBatchUploadDialog">
+          <el-icon><Folder /></el-icon> 批量上传
+        </el-button>
+        <el-button @click="refreshData">
+          <el-icon><Refresh /></el-icon> 刷新
+        </el-button>
+      </div>
+    </div>
+
+    <!-- 统计卡片 -->
+    <el-row :gutter="16" class="stats-row">
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-value">{{ stats.total }}</div>
+          <div class="stat-label">总文档数</div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-value success">{{ stats.enabled }}</div>
+          <div class="stat-label">已启用</div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-value warning">{{ stats.disabled }}</div>
+          <div class="stat-label">已禁用</div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card shadow="hover" class="stat-card">
+          <div class="stat-value">{{ Object.keys(stats.categories).length }}</div>
+          <div class="stat-label">分类数</div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <!-- 搜索和过滤 -->
+    <el-card shadow="never" class="filter-card">
+      <el-form :inline="true" :model="filters">
+        <el-form-item label="关键词">
+          <el-input v-model="filters.keyword" placeholder="搜索文档..." clearable @change="loadDocuments" />
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select v-model="filters.category" placeholder="全部分类" clearable @change="loadDocuments">
+            <el-option v-for="cat in categories" :key="cat" :label="cat" :value="cat" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="filters.enabled" placeholder="全部状态" clearable @change="loadDocuments">
+            <el-option label="已启用" :value="true" />
+            <el-option label="已禁用" :value="false" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <!-- 文档列表 -->
+    <el-card shadow="never">
+      <el-table :data="documents" v-loading="loading" stripe>
+        <el-table-column label="指南名称" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ displayName(row) }}</template>
+        </el-table-column>
+        <el-table-column label="文件类型" width="100" align="center">
+          <template #default="{ row }">
+            <el-tag size="small" :type="fileTypeTag(row.source_file)">{{ fileTypeLabel(row.source_file) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="category" label="分类" width="120">
+          <template #default="{ row }">
+            <el-tag size="small" :type="categoryType(row.category)">{{ row.category }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="page" label="页码" width="80" align="center" />
+        <el-table-column prop="content" label="内容预览" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span class="content-preview">{{ row.content?.slice(0, 60) }}...</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="enabled" label="状态" width="80" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.enabled ? 'success' : 'danger'" size="small">
+              {{ row.enabled ? '启用' : '禁用' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="updated_at" label="更新时间" width="160" />
+        <el-table-column label="操作" width="280" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="previewDocument(row)">预览</el-button>
+            <el-button link type="primary" @click="editDocument(row)">编辑</el-button>
+            <el-button link :type="row.enabled ? 'warning' : 'success'" @click="toggleDocument(row)">
+              {{ row.enabled ? '禁用' : '启用' }}
+            </el-button>
+            <el-button link type="danger" @click="deleteDocument(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <!-- 分页 -->
+      <el-pagination
+        v-model:current-page="pagination.page"
+        v-model:page-size="pagination.pageSize"
+        :total="pagination.total"
+        :page-sizes="[10, 20, 50, 100]"
+        layout="total, sizes, prev, pager, next, jumper"
+        @size-change="loadDocuments"
+        @current-change="loadDocuments"
+        class="pagination"
+      />
+    </el-card>
+
+    <!-- 单文件上传对话框 -->
+    <el-dialog v-model="uploadVisible" title="上传文件到知识库" width="500px" destroy-on-close>
+      <el-alert type="info" :closable="false" style="margin-bottom: 16px">
+        支持 PDF、Word、txt、md 格式文件，系统会自动提取文本内容并建立索引
+      </el-alert>
+      <el-form label-width="80px">
+        <el-form-item label="选择文件">
+          <el-upload
+            ref="singleUploadRef"
+            action=""
+            :auto-upload="false"
+            :on-change="handleSingleFileChange"
+            :limit="1"
+            accept=".pdf,.docx,.doc,.txt,.md"
+          >
+            <el-button type="primary">选择文件</el-button>
+            <template #tip>
+              <div class="el-upload__tip">支持 PDF、Word、txt、md 格式（单个文件最大 100MB）</div>
+            </template>
+          </el-upload>
+          <div v-if="uploadForm.file" class="selected-file">
+            <el-icon><Document /></el-icon>
+            <span>{{ uploadForm.file.name }}</span>
+          </div>
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select v-model="uploadForm.category" placeholder="请选择分类" style="width: 100%">
+            <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="uploadVisible = false">取消</el-button>
+        <el-button type="primary" :loading="uploading" @click="uploadSingleFile">确认上传</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量上传对话框 -->
+    <el-dialog v-model="batchUploadVisible" title="批量上传文件" width="600px" destroy-on-close>
+      <el-form label-width="80px">
+        <el-form-item label="选择文件">
+          <el-upload
+            ref="batchUploadRef"
+            action=""
+            :auto-upload="false"
+            multiple
+            :on-change="handleFileSelect"
+            :on-remove="handleFileRemove"
+            drag
+            accept=".pdf,.docx,.doc,.txt,.md"
+          >
+            <el-icon class="el-icon--upload"><Upload /></el-icon>
+            <div class="el-upload__text">将文件拖到此处，或<em>点击选择</em></div>
+            <template #tip>
+              <div class="el-upload__tip">支持 PDF、Word、txt、md 格式，可同时选择多个文件（单个文件最大 100MB）</div>
+            </template>
+          </el-upload>
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select v-model="uploadForm.category" style="width: 100%">
+            <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="已选文件">
+          <div v-if="batchFiles.length">
+            <el-tag v-for="file in batchFiles.slice(0, 10)" :key="file.name" class="mr-2" size="small">
+              {{ file.name }}
+            </el-tag>
+            <span v-if="batchFiles.length > 10">等 {{ batchFiles.length }} 个文件</span>
+          </div>
+          <span v-else class="text-muted">未选择文件</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchUploadVisible = false">取消</el-button>
+        <el-button type="primary" :loading="uploading" @click="uploadBatchFiles">批量上传</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 编辑对话框（只读） -->
+    <el-dialog v-model="dialogVisible" title="编辑文档信息" width="500px" destroy-on-close>
+      <el-form :model="form" label-width="100px">
+        <el-form-item label="指南名称">
+          <el-input v-model="form.guide_name" placeholder="如：成人糖尿病食养指南" />
+        </el-form-item>
+        <el-form-item label="分类">
+          <el-select v-model="form.category" placeholder="选择分类" style="width: 100%">
+            <el-option v-for="cat in categoryOptions" :key="cat.value" :label="cat.label" :value="cat.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="启用状态">
+          <el-switch v-model="form.enabled" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitForm">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 预览对话框（通用：PDF iframe / 文本 / Word下载） -->
+    <el-dialog v-model="previewVisible" :title="`文档预览 - ${previewDoc ? displayName(previewDoc) : ''}`" width="80%" top="6vh" destroy-on-close>
+      <div v-loading="previewLoading" class="preview-content">
+        <div class="preview-header">
+          <h3>{{ previewDoc ? displayName(previewDoc) : '' }}</h3>
+          <el-tag>{{ previewDoc?.category }}</el-tag>
+          <el-tag v-if="previewDoc?.source_file" type="info">{{ previewDoc?.source_file }}</el-tag>
+        </div>
+        <el-alert v-if="previewError" type="error" :title="previewError" :closable="false" show-icon />
+        <template v-else-if="previewInfo">
+          <!-- PDF: iframe -->
+          <div v-if="previewInfo.preview_strategy === 'iframe'" class="pdf-preview-container">
+            <iframe :src="previewInfo.file_url" class="pdf-iframe" title="文件预览" frameborder="0"></iframe>
+          </div>
+          <!-- TXT/MD: 文本渲染 -->
+          <div v-else-if="previewInfo.preview_strategy === 'text'" class="preview-body">
+            <pre>{{ previewDoc?.preview_content || previewDoc?.content }}</pre>
+          </div>
+          <!-- Word/Excel: 下载提示 -->
+          <div v-else class="preview-download">
+            <el-icon :size="32"><Document /></el-icon>
+            <p>该文件类型不支持在线预览</p>
+            <el-button type="primary" tag="a" :href="downloadUrl" download>下载原文件</el-button>
+          </div>
+        </template>
+        <div class="preview-footer">
+          <span v-if="previewDoc?.full_content_length">全文长度：{{ previewDoc.full_content_length }} 字</span>
+          <el-button
+            v-if="previewDoc?.source_file"
+            type="primary"
+            size="small"
+            @click="downloadPDF"
+          >下载原文件</el-button>
+        </div>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted, reactive, computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Refresh, Document, Upload, Folder } from '@element-plus/icons-vue'
+import { knowledgeApi } from '@/api/knowledge'
+
+const loading = ref(false)
+const documents = ref([])
+const stats = ref({ total: 0, enabled: 0, disabled: 0, categories: {} })
+const categories = ref([])
+const dialogVisible = ref(false)
+const previewVisible = ref(false)
+const uploadVisible = ref(false)
+const batchUploadVisible = ref(false)
+const editingDoc = ref(null)
+const submitting = ref(false)
+const uploading = ref(false)
+const formRef = ref(null)
+const previewDoc = ref(null)
+const pdfPreviewUrl = ref('')
+const previewInfo = ref(null)
+const previewError = ref('')
+const previewLoading = ref(false)
+
+const fileTypeLabel = (sourceFile) => {
+  if (!sourceFile) return '文本'
+  const ext = sourceFile.toLowerCase().match(/\.(\w+)$/)
+  return ext ? ext[1].toUpperCase() : '文件'
+}
+// 展示名称：优先指南名；旧数据 guide_name 是 uuid 重命名后的 8 位 hex 编号，回退原文件名
+const displayName = (doc) => {
+  if (!doc) return '未命名文档'
+  const name = doc.guide_name || ''
+  const fileStem = (doc.source_file || '').replace(/\.[^.]+$/, '')
+  if (/^[0-9a-f]{8}$/i.test(name)) return fileStem || '未命名文档'
+  return name || fileStem || '未命名文档'
+}
+const fileTypeTag = (sourceFile) => {
+  if (!sourceFile) return 'info'
+  const ext = sourceFile.toLowerCase().match(/\.(\w+)$/)?.[1]
+  return { pdf: 'danger', docx: 'warning', doc: 'warning', md: 'success', txt: 'info' }[ext] || 'info'
+}
+const uploadForm = reactive({ category: 'general', file: null })
+const batchFiles = ref([])
+const singleUploadRef = ref(null)
+const batchUploadRef = ref(null)
+
+const filters = reactive({ keyword: '', category: '', enabled: null })
+const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
+
+const form = reactive({
+  guide_name: '',
+  category: 'general',
+  content: '',
+  page: 0,
+  tags: [],
+  source_file: '',
+  enabled: true
+})
+
+const categoryOptions = [
+  { label: '糖尿病', value: '糖尿病' },
+  { label: '高血压', value: '高血压' },
+  { label: '高脂血症', value: '高脂血症' },
+  { label: '痛风', value: '痛风' },
+  { label: '肥胖', value: '肥胖' },
+  { label: '慢性肾脏病', value: '慢性肾脏病' },
+  { label: '肿瘤', value: '肿瘤' },
+  { label: '成人', value: '成人' },
+  { label: '儿童', value: '儿童' },
+  { label: '通用', value: 'general' }
+]
+
+const tagOptions = ['食养', '诊疗', '指南', '原则', '建议']
+
+const categoryType = (cat) => {
+  const types = {
+    '糖尿病': 'danger',
+    '高血压': 'warning',
+    '痛风': 'danger',
+    '肥胖': 'warning',
+    'general': 'info'
+  }
+  return types[cat] || 'info'
+}
+
+const loadDocuments = async () => {
+  loading.value = true
+  try {
+    const res = await knowledgeApi.list({
+      page: pagination.page,
+      page_size: pagination.pageSize,
+      category: filters.category || undefined,
+      keyword: filters.keyword || undefined,
+      enabled: filters.enabled
+    })
+    documents.value = res.items || []
+    pagination.total = res.total || 0
+  } catch (e) {
+    ElMessage.error('加载文档列表失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+const loadStats = async () => {
+  try {
+    stats.value = await knowledgeApi.getStatistics()
+    const cats = await knowledgeApi.getCategories()
+    categories.value = cats.categories || []
+  } catch (e) {
+    console.error('加载统计失败', e)
+  }
+}
+
+// 移除手动添加功能，只保留文件上传
+
+const editDocument = (row) => {
+  editingDoc.value = row
+  Object.assign(form, { ...row })
+  dialogVisible.value = true
+}
+
+const openUploadDialog = () => {
+  uploadVisible.value = true
+  Object.assign(uploadForm, { category: 'general' })
+}
+
+const openBatchUploadDialog = () => {
+  batchUploadVisible.value = true
+  batchFiles.value = []
+}
+
+const handleSingleFileChange = (file) => {
+  uploadForm.file = file.raw
+}
+
+const handleFileSelect = (file, fileList) => {
+  batchFiles.value = fileList.map(f => f.raw)
+}
+
+const handleFileRemove = (file, fileList) => {
+  batchFiles.value = fileList.map(f => f.raw)
+}
+
+const uploadSingleFile = async () => {
+  if (!uploadForm.file) {
+    ElMessage.warning('请选择文件')
+    return
+  }
+  uploading.value = true
+  try {
+    const formData = new FormData()
+    formData.append('file', uploadForm.file)
+    formData.append('category', uploadForm.category)
+    
+    const res = await knowledgeApi.uploadSingle(formData)
+    ElMessage.success(res.message || '上传成功')
+    uploadVisible.value = false
+    refreshData()
+  } catch (e) {
+    ElMessage.error('上传失败')
+  } finally {
+    uploading.value = false
+  }
+}
+
+const uploadBatchFiles = async () => {
+  if (batchFiles.value.length === 0) {
+    ElMessage.warning('请选择文件')
+    return
+  }
+  uploading.value = true
+  try {
+    const formData = new FormData()
+    batchFiles.value.forEach(file => {
+      formData.append('files', file)
+    })
+    formData.append('category', uploadForm.category)
+    
+    const res = await knowledgeApi.uploadBatch(formData)
+    ElMessage.success(`上传完成：成功 ${res.success} 个，失败 ${res.failed} 个`)
+    batchUploadVisible.value = false
+    refreshData()
+  } catch (e) {
+    ElMessage.error('批量上传失败')
+  } finally {
+    uploading.value = false
+  }
+}
+
+const previewDocument = async (row) => {
+  previewLoading.value = true
+  previewVisible.value = true
+  previewDoc.value = row
+  previewInfo.value = null
+  previewError.value = ''
+  try {
+    // 拉取文档详情 + 预览策略（并行）
+    const [detail, fileInfo] = await Promise.all([
+      knowledgeApi.getPreview(row.document_id).catch(() => row),
+      knowledgeApi.getFilePreview(row.document_id).catch(() => null),
+    ])
+    previewDoc.value = detail
+    previewInfo.value = fileInfo
+    if (!fileInfo) previewError.value = '无法加载文件预览信息'
+  } catch (e) {
+    previewError.value = e.message || '加载预览失败'
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+const downloadUrl = computed(() => {
+  return previewDoc.value?.document_id
+    ? knowledgeApi.getDownloadUrl(previewDoc.value.document_id)
+    : ''
+})
+
+const downloadPDF = () => {
+  if (previewDoc.value?.document_id) {
+    // 统一调用 /download 端点，支持任意文件类型下载
+    window.open(knowledgeApi.getDownloadUrl(previewDoc.value.document_id), '_blank')
+  }
+}
+
+const toggleDocument = async (row) => {
+  try {
+    await knowledgeApi.toggle(row.document_id)
+    ElMessage.success(row.enabled ? '已禁用' : '已启用')
+    loadDocuments()
+    loadStats()
+  } catch (e) {
+    ElMessage.error('操作失败')
+  }
+}
+
+const deleteDocument = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确定删除文档「${displayName(row)}」吗？`, '确认删除', { type: 'warning' })
+    await knowledgeApi.delete(row.document_id)
+    ElMessage.success('删除成功')
+    loadDocuments()
+    loadStats()
+  } catch (e) {
+    if (e !== 'cancel') ElMessage.error('删除失败')
+  }
+}
+
+const submitForm = async () => {
+  if (!formRef.value) return
+  await formRef.value.validate(async (valid) => {
+    if (!valid) return
+    submitting.value = true
+    try {
+      if (editingDoc.value) {
+        await knowledgeApi.update(editingDoc.value.document_id, form)
+        ElMessage.success('更新成功')
+      } else {
+        await knowledgeApi.create(form)
+        ElMessage.success('创建成功')
+      }
+      dialogVisible.value = false
+      loadDocuments()
+      loadStats()
+    } catch (e) {
+      ElMessage.error('操作失败')
+    } finally {
+      submitting.value = false
+    }
+  })
+}
+
+const refreshData = () => {
+  loadDocuments()
+  loadStats()
+}
+
+onMounted(() => {
+  loadDocuments()
+  loadStats()
+})
+</script>
+
+<style scoped lang="scss">
+.knowledge-hub {
+  padding: 20px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  h2 { margin: 0; font-size: 20px; }
+}
+
+.stats-row {
+  margin-bottom: 20px;
+}
+
+.stat-card {
+  text-align: center;
+  .stat-value { font-size: 28px; font-weight: bold; color: #409eff; }
+  .stat-value.success { color: #67c23a; }
+  .stat-value.warning { color: #e6a23c; }
+  .stat-label { color: #909399; font-size: 14px; margin-top: 5px; }
+}
+
+.filter-card {
+  margin-bottom: 16px;
+}
+
+.content-preview {
+  color: #606266;
+  font-size: 13px;
+}
+
+.pagination {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+
+.preview-content {
+  .preview-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    h3 { margin: 0; }
+  }
+  .pdf-preview-container {
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .pdf-iframe {
+    width: 100%;
+    height: 500px;
+    border: none;
+  }
+  .pdf-preview-note {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    background: #f5f7fa;
+    font-size: 12px;
+    color: #909399;
+  }
+  .preview-body {
+    pre {
+      white-space: pre-wrap;
+      word-break: break-all;
+      background: #f5f7fa;
+      padding: 16px;
+      border-radius: 4px;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+  }
+  .preview-footer {
+    margin-top: 12px;
+    color: #909399;
+    font-size: 12px;
+    text-align: right;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .preview-download {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    height: 30vh;
+    color: #909399;
+  }
+}
+</style>

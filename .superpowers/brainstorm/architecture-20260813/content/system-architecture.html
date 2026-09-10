@@ -1,0 +1,83 @@
+<style>
+  .arch { display:grid; gap:18px; }
+  .lane { display:grid; grid-template-columns:150px 1fr; gap:16px; align-items:start; }
+  .lane-label { font-weight:600; color:var(--foreground); padding-top:12px; }
+  .flow { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .node { border:1px solid var(--border); background:var(--card); color:var(--card-foreground); border-radius:12px; padding:12px 14px; min-width:128px; }
+  .node strong { display:block; margin-bottom:4px; font-weight:600; }
+  .node small { color:var(--muted-foreground); }
+  .node.primary { border-color:var(--primary); box-shadow:0 0 0 2px color-mix(in srgb, var(--primary) 16%, transparent); }
+  .node.guard { border-color:var(--red); }
+  .node.fast { border-color:var(--green); }
+  .arrow { color:var(--muted-foreground); font-size:18px; }
+  .agents { display:grid; grid-template-columns:repeat(4,minmax(130px,1fr)); gap:10px; width:100%; }
+  .memory { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:100%; }
+  .dbs { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:100%; }
+  .speed { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .metric { padding:12px 14px; border-left:3px solid var(--green); background:color-mix(in srgb,var(--green) 8%,transparent); }
+  .metric strong { display:block; }
+  @media (max-width:760px){ .lane{grid-template-columns:1fr}.agents{grid-template-columns:repeat(2,1fr)}.memory,.dbs,.speed{grid-template-columns:1fr}.lane-label{padding-top:0}.arrow{display:none} }
+</style>
+
+<h2>个性化膳食多 Agent 总体架构</h2>
+<p class="subtitle">主 Agent 只调度本轮必要节点，安全与菜谱存在性始终由代码硬约束兜底。</p>
+
+<div class="arch">
+  <div class="lane">
+    <div class="lane-label">用户入口</div>
+    <div class="flow">
+      <div class="node"><strong>文本</strong><small>多轮问答与修改</small></div>
+      <div class="node"><strong>语音</strong><small>浏览器录音后转写</small></div>
+      <div class="node"><strong>图片</strong><small>餐食与体检单</small></div>
+      <span class="arrow">→</span>
+      <div class="node primary"><strong>主膳食 Agent</strong><small>意图路由、并发调度、最终回答</small></div>
+    </div>
+  </div>
+
+  <div class="lane">
+    <div class="lane-label">专业 Agent</div>
+    <div class="agents">
+      <div class="node"><strong>记忆 Agent</strong><small>抽取变化、冲突与时效</small></div>
+      <div class="node"><strong>检索 Agent</strong><small>语义 + BM25 + 融合重排</small></div>
+      <div class="node"><strong>营养 Agent</strong><small>按人计算与搭配优化</small></div>
+      <div class="node"><strong>医生 Agent</strong><small>体检指标饮食分析</small></div>
+      <div class="node"><strong>规划 Agent</strong><small>单餐、多人、3/7/30 天</small></div>
+      <div class="node"><strong>交互 Agent</strong><small>澄清歧义、最小化修改</small></div>
+      <div class="node guard"><strong>安全约束引擎</strong><small>过敏、忌口、慢病硬过滤</small></div>
+      <div class="node guard"><strong>菜谱校验器</strong><small>输出 ID 必须存在且启用</small></div>
+    </div>
+  </div>
+
+  <div class="lane">
+    <div class="lane-label">三层记忆</div>
+    <div class="memory">
+      <div class="node"><strong>长期记忆</strong><small>稳定档案、过敏、慢病、长期偏好</small></div>
+      <div class="node fast"><strong>工作记忆</strong><small>当前任务、已确认菜单、待确认项</small></div>
+      <div class="node"><strong>短期记忆</strong><small>近期饮食、作息、体重和行为变化</small></div>
+    </div>
+  </div>
+
+  <div class="lane">
+    <div class="lane-label">数据与检索</div>
+    <div class="dbs">
+      <div class="node"><strong>MongoDB</strong><small>用户、档案、记忆、菜谱、计划、打卡</small></div>
+      <div class="node"><strong>Milvus</strong><small>菜谱与知识文档向量索引</small></div>
+      <div class="node fast"><strong>Redis</strong><small>会话、热点档案、检索结果、任务状态</small></div>
+    </div>
+  </div>
+
+  <div class="lane">
+    <div class="lane-label">响应速度</div>
+    <div class="speed">
+      <div class="metric"><strong>快路径：首 Token &lt; 2s</strong>缓存档案与会话并行读取，规则判断与混合检索并发，主模型立即流式输出。</div>
+      <div class="metric"><strong>慢任务异步化</strong>体检 OCR、30 天计划与批量营养计算先返回任务状态，再增量展示结果。</div>
+    </div>
+  </div>
+</div>
+
+<div class="options" style="margin-top:20px">
+  <div class="option" data-choice="approve-architecture" onclick="toggleSelect(this)">
+    <div class="letter">✓</div>
+    <div class="content"><h3>认可该总体架构</h3><p>继续细化记忆、检索、数据模型与性能预算。</p></div>
+  </div>
+</div>

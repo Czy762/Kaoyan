@@ -1,0 +1,72 @@
+<style>
+  .memory-flow{display:grid;gap:18px}.tier-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.tier{border:1px solid var(--border);background:var(--card);border-radius:12px;padding:16px}.tier h3{margin:0 0 8px}.tier ul{margin:0;padding-left:18px;color:var(--muted-foreground)}.tier li{margin:6px 0}.priority{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-items:stretch}.rule{border-top:3px solid var(--primary);padding:10px;background:color-mix(in srgb,var(--primary) 7%,transparent)}.rule strong{display:block}.arrow{text-align:center;color:var(--muted-foreground);align-self:center}.lifecycle{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;align-items:center}.step{border:1px solid var(--border);border-radius:10px;padding:11px;text-align:center}.safe{border-color:var(--red)}.recent{border-color:var(--green)}.note{border-left:3px solid var(--green);padding:12px 14px;background:color-mix(in srgb,var(--green) 8%,transparent)}@media(max-width:760px){.tier-grid,.priority,.lifecycle{grid-template-columns:1fr}.arrow{transform:rotate(90deg)}}
+</style>
+
+<h2>三层记忆与用户画像策略</h2>
+<p class="subtitle">健康事实不因模型一次推断就写入正式档案。每条记忆都带来源、时间、置信度、有效期和确认状态。</p>
+
+<div class="memory-flow">
+  <div class="tier-grid">
+    <section class="tier">
+      <h3>长期记忆</h3>
+      <ul>
+        <li>过敏、慢病、基础指标、稳定偏好</li>
+        <li>用户确认后长期保存</li>
+        <li>删除过敏或慢病信息必须再次确认</li>
+        <li>MongoDB 保存版本与审计记录</li>
+      </ul>
+    </section>
+    <section class="tier recent">
+      <h3>短期记忆</h3>
+      <ul>
+        <li>近期作息、饮食、运动和体重变化</li>
+        <li>0-7 天高权重，8-30 天逐步衰减</li>
+        <li>超过 30 天归档，不再主动影响推荐</li>
+        <li>反复出现且经确认后可晋升长期记忆</li>
+      </ul>
+    </section>
+    <section class="tier">
+      <h3>工作记忆</h3>
+      <ul>
+        <li>当前问题、已确认菜单、临时忌口</li>
+        <li>保存每项约束的确认状态</li>
+        <li>Redis 热存储，MongoDB 保存摘要与方案版本</li>
+        <li>方案完成或会话结束后压缩归档</li>
+      </ul>
+    </section>
+  </div>
+
+  <div>
+    <h3>写入生命周期</h3>
+    <div class="lifecycle">
+      <div class="step">对话或图片中发现信息</div><div class="arrow">→</div>
+      <div class="step">结构化抽取并标注来源</div><div class="arrow">→</div>
+      <div class="step safe">安全事实要求用户确认</div>
+    </div>
+    <div class="lifecycle" style="margin-top:8px">
+      <div class="step">写入候选记忆</div><div class="arrow">→</div>
+      <div class="step">冲突与时效检查</div><div class="arrow">→</div>
+      <div class="step">合并到本轮用户画像</div>
+    </div>
+  </div>
+
+  <div>
+    <h3>推荐时的约束优先级</h3>
+    <div class="priority">
+      <div class="rule"><strong>1. 安全硬约束</strong>过敏、明确忌口、禁用菜谱</div>
+      <div class="rule"><strong>2. 医疗相关限制</strong>确认的疾病与体检风险</div>
+      <div class="rule"><strong>3. 近期变化</strong>近 30 天且仍有效的生活变化</div>
+      <div class="rule"><strong>4. 当前任务</strong>餐次、人数、预算、临时偏好</div>
+      <div class="rule"><strong>5. 长期软偏好</strong>口味、菜系、烹饪习惯</div>
+    </div>
+  </div>
+
+  <div class="note"><strong>提醒策略：</strong>只有近期变化会实质影响当前问题时才主动提醒。例如用户最近连续熬夜且询问早餐，回答会说明已据此提高早餐的易消化与蛋白质权重；无关时不重复打扰。</div>
+</div>
+
+<div class="options" style="margin-top:20px">
+  <div class="option" data-choice="approve-memory-policy" onclick="toggleSelect(this)">
+    <div class="letter">✓</div>
+    <div class="content"><h3>认可记忆策略</h3><p>继续设计混合检索、硬约束和菜谱防幻觉机制。</p></div>
+  </div>
+</div>

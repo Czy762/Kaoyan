@@ -1,0 +1,42 @@
+# ZX-2026-0301 后端 Dockerfile（CPU-only 精简版）
+FROM python:3.11-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV UPLOAD_DIR=/data/uploads
+ENV UPLOAD_MAX_BYTES=104857600
+
+WORKDIR /app
+
+# 安装系统依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    gcc \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# 先复制依赖文件以利用 Docker 缓存
+COPY backend/app/requirements.txt ./requirements.txt
+
+# 安装 Python 依赖
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 复制应用代码
+COPY backend/app .
+
+# 创建必要目录（上传目录与 docker-compose UPLOAD_DIR 一致）
+RUN mkdir -p /data/faiss_index /data/uploads && \
+    chmod 777 /data
+
+# 安装额外依赖
+RUN pip install --no-cache-dir pymupdf jieba
+
+# 复制入库脚本
+COPY scripts/ingest_knowledge.py ./scripts/
+
+# 暴露端口
+EXPOSE 8000
+
+# 启动命令
+CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"]

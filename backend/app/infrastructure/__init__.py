@@ -1,0 +1,2 @@
+"""Lifecycle-managed persistence infrastructure."""
+

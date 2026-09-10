@@ -1,0 +1,41 @@
+.admin-layout {
+  height: 100vh;
+  display: flex;
+  color: #333;
+
+  .sidebar {
+    width: 220px;
+    background: #1d2129;
+
+    .admin-logo {
+      height: 60px;
+      line-height: 60px;
+      text-align: center;
+      color: #fff;
+      font-weight: bold;
+      border-bottom: 1px solid #333;
+    }
+  }
+
+  .admin-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+
+    .admin-header {
+      height: 60px;
+      border-bottom: 1px solid #e4e7ed;
+      padding: 0 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .content {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      background: #f5f7fa;
+    }
+  }
+}

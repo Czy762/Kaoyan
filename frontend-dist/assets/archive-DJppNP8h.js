@@ -1,0 +1,1 @@
+import{ap as r}from"./index-BUwlKOLF.js";const s={getList(e){return r.get("/profiles",{params:e})},getDetail(e){return r.get(`/profiles/${e}`)},create(e){return r.post("/profiles",e)},update(e,t){return r.put(`/profiles/${e}`,t)},delete(e){return r.delete(`/profiles/${e}`)}};export{s as a};

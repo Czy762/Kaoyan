@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+haystack-core>=1.0
+sentence_transformers
+pymilvus==2.3.0
+openai
+python-dotenv
+ortools
+requests
+redis

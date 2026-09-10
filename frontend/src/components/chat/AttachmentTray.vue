@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="attachment-tray">
     <input ref="fileInput" class="visually-hidden" type="file" :accept="ACCEPTED_TYPES.join(',')" @change="onFileSelected" />
     <el-button v-if="kinds.includes('food')" class="attachment-button" @click="chooseFile('food')">
@@ -8,6 +8,10 @@
     <el-button v-if="kinds.includes('medical_report')" class="attachment-button" @click="chooseFile('medical_report')">
       <el-icon><DocumentChecked /></el-icon>
       体检单
+    </el-button>
+    <el-button v-if="kinds.includes('question')" class="attachment-button" @click="chooseFile('question')">
+      <el-icon><Picture /></el-icon>
+      题目图片
     </el-button>
 
     <el-dialog v-model="previewVisible" title="确认图片上传" width="min(560px, 92vw)" @closed="clearSelection">
@@ -19,12 +23,13 @@
           <el-radio-group v-model="selectedKind">
             <el-radio-button v-if="kinds.includes('food')" value="food">食物识别</el-radio-button>
             <el-radio-button v-if="kinds.includes('medical_report')" value="medical_report">体检单分析</el-radio-button>
+            <el-radio-button v-if="kinds.includes('question')" value="question">题目解答</el-radio-button>
           </el-radio-group>
         </el-form-item>
       </el-form>
       <el-progress v-if="uploading" :percentage="progress" :stroke-width="8" />
       <p class="safety-note">
-        {{ selectedKind === 'medical_report' ? '提取结果需由你确认后才会形成饮食建议。' : '识别结果仅作为候选，发送前仍可确认。' }}
+        {{ selectedKind === 'medical_report' ? '提取结果需由你确认后才会形成建议。' : '识别结果仅作为候选，发送前仍可确认。' }}
       </p>
       <template #footer>
         <el-button :disabled="uploading" @click="previewVisible = false">取消</el-button>
@@ -37,7 +42,7 @@
 <script setup>
 import { onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Dish, DocumentChecked } from '@element-plus/icons-vue'
+import { Dish, DocumentChecked, Picture } from '@element-plus/icons-vue'
 import chatApi from '@/api/chat'
 
 const props = defineProps({

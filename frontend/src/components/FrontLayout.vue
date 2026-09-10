@@ -3,11 +3,11 @@
     <a class="skip-link" href="#front-main">跳到主要内容</a>
     <!-- 顶部导航 -->
     <header class="header">
-      <router-link class="logo" to="/front/home" aria-label="方太膳食智能首页">
-        <span class="logo-icon" aria-hidden="true"><el-icon><Food /></el-icon></span>
+      <router-link class="logo" to="/front/home" aria-label="考研智学助手首页">
+        <span class="logo-icon" aria-hidden="true"><el-icon><Reading /></el-icon></span>
         <span class="logo-text">
-          <span class="brand-name">方太膳食智能</span>
-          <span class="brand-sub">健康膳食规划系统</span>
+          <span class="brand-name">考研智学助手</span>
+          <span class="brand-sub">基于 RAG 的考研学习助手</span>
         </span>
       </router-link>
       <div class="header-right">
@@ -17,10 +17,9 @@
           </button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="/front/banquet"><el-icon><Dish /></el-icon>多人宴席规划</el-dropdown-item>
-              <el-dropdown-item command="/front/dish-list"><el-icon><Menu /></el-icon>菜谱大全</el-dropdown-item>
-              <el-dropdown-item command="/front/history"><el-icon><Clock /></el-icon>历史方案</el-dropdown-item>
-              <el-dropdown-item command="/front/knowledge"><el-icon><Service /></el-icon>营养指南</el-dropdown-item>
+              <el-dropdown-item command="/front/exercise"><el-icon><EditPen /></el-icon>真题刷题</el-dropdown-item>
+              <el-dropdown-item command="/front/wrong-book"><el-icon><Notebook /></el-icon>错题本</el-dropdown-item>
+              <el-dropdown-item command="/front/knowledge"><el-icon><Files /></el-icon>考研知识库</el-dropdown-item>
               <el-dropdown-item command="center" divided><el-icon><User /></el-icon>个人中心</el-dropdown-item>
             </el-dropdown-menu>
           </template>
@@ -62,37 +61,25 @@
             <el-icon><HomeFilled /></el-icon>
             <span>首页</span>
           </el-menu-item>
-          <el-menu-item index="/front/archive">
-            <el-icon><User /></el-icon>
-            <span>我的健康档案</span>
-          </el-menu-item>
-          <el-menu-item index="/front/single-diet">
-            <el-icon><Food /></el-icon>
-            <span>单人餐规划</span>
-          </el-menu-item>
-          <el-menu-item index="/front/period-plan">
-            <el-icon><Calendar /></el-icon>
-            <span>周期计划</span>
-          </el-menu-item>
-          <el-menu-item index="/front/banquet">
-            <el-icon><Dish /></el-icon>
-            <span>多人宴席规划</span>
-          </el-menu-item>
           <el-menu-item index="/front/chat">
             <el-icon><ChatDotRound /></el-icon>
-            <span>AI 对话大厅</span>
-          </el-menu-item>
-          <el-menu-item index="/front/dish-list">
-            <el-icon><Menu /></el-icon>
-            <span>菜谱大全</span>
-          </el-menu-item>
-          <el-menu-item index="/front/history">
-            <el-icon><Clock /></el-icon>
-            <span>历史方案</span>
+            <span>AI 问答大厅</span>
           </el-menu-item>
           <el-menu-item index="/front/knowledge">
-            <el-icon><Service /></el-icon>
-            <span>营养指南</span>
+            <el-icon><Files /></el-icon>
+            <span>考研知识库</span>
+          </el-menu-item>
+          <el-menu-item index="/front/study-plan">
+            <el-icon><Calendar /></el-icon>
+            <span>学习计划</span>
+          </el-menu-item>
+          <el-menu-item index="/front/exercise">
+            <el-icon><EditPen /></el-icon>
+            <span>真题刷题</span>
+          </el-menu-item>
+          <el-menu-item index="/front/wrong-book">
+            <el-icon><Notebook /></el-icon>
+            <span>错题本</span>
           </el-menu-item>
         </el-menu>
       </aside>
@@ -118,16 +105,15 @@ import BreadCrumb from './BreadCrumb.vue'
 import {
   HomeFilled,
   User,
-  Food,
-  Dish,
+  Reading,
   ChatDotRound,
-  Menu,
-  Clock,
+  Files,
+  EditPen,
+  Notebook,
   Calendar,
   SwitchButton,
   ArrowDown,
-  MoreFilled,
-  Service
+  MoreFilled
 } from '@element-plus/icons-vue'
 
 const userStore = useUserStore()

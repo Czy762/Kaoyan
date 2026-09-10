@@ -2,8 +2,8 @@
   <div class="admin-layout">
     <aside class="sidebar">
       <div class="admin-logo">
-        <span class="logo-icon">🥗</span>
-        <span>方太膳食后台管理</span>
+        <span class="logo-icon">📚</span>
+        <span>考研智学助手后台</span>
       </div>
       <el-menu 
         :default-active="$route.path" 
@@ -21,25 +21,9 @@
           <el-icon><User /></el-icon>
           <span>用户管理</span>
         </el-menu-item>
-        <el-menu-item index="/admin/archive-manage">
-          <el-icon><Folder /></el-icon>
-          <span>档案管理</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/dish-manage">
-          <el-icon><Document /></el-icon>
-          <span>菜谱知识库</span>
-        </el-menu-item>
         <el-menu-item index="/admin/knowledge-hub">
           <el-icon><Collection /></el-icon>
-          <span>膳食知识库</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/diet-check">
-          <el-icon><Check /></el-icon>
-          <span>膳食抽检</span>
-        </el-menu-item>
-        <el-menu-item index="/admin/param-config">
-          <el-icon><Setting /></el-icon>
-          <span>参数配置</span>
+          <span>考研知识库</span>
         </el-menu-item>
         <el-menu-item index="/admin/performance">
           <el-icon><Monitor /></el-icon>

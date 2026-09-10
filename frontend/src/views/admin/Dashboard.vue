@@ -90,8 +90,8 @@ let chartInstance = null
 
 const metrics = ref({
   total_users: 0,
-  total_recipes: 0,
-  total_meal_plans: 0,
+  total_knowledge_docs: 0,
+  total_conversations: 0,
   avg_latency_ms: 0,
   violation_count_24h: 0,
   active_sessions_24h: 0
@@ -107,17 +107,17 @@ const statCards = computed(() => [
     color: 'var(--color-primary)'
   },
   {
-    key: 'total_recipes',
-    label: '菜谱总数',
-    value: metrics.value.total_recipes,
+    key: 'total_knowledge_docs',
+    label: '知识库文档',
+    value: metrics.value.total_knowledge_docs,
     icon: Document,
     bg: 'var(--color-primary-100)',
     color: 'var(--color-primary-700)'
   },
   {
-    key: 'total_meal_plans',
-    label: '膳食方案数',
-    value: metrics.value.total_meal_plans,
+    key: 'total_conversations',
+    label: '对话总数',
+    value: metrics.value.total_conversations,
     icon: Document,
     bg: 'var(--color-mint)',
     color: 'var(--color-primary-700)'
@@ -138,8 +138,8 @@ async function fetchMetrics() {
     const res = await adminApi.getPerformanceMetrics()
     metrics.value = {
       total_users: res.total_users ?? 0,
-      total_recipes: res.total_recipes ?? 0,
-      total_meal_plans: res.total_meal_plans ?? 0,
+      total_knowledge_docs: res.total_knowledge_docs ?? 0,
+      total_conversations: res.total_conversations ?? 0,
       avg_latency_ms: res.avg_latency_ms ?? 0,
       violation_count_24h: res.violation_count_24h ?? 0,
       active_sessions_24h: res.active_sessions_24h ?? 0

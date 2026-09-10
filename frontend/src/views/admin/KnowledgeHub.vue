@@ -1,8 +1,8 @@
-<!-- Admin Knowledge Hub - CRUD management page -->
+﻿<!-- Admin Knowledge Hub - CRUD management page -->
 <template>
   <div class="knowledge-hub">
     <div class="page-header">
-      <h2>📚 膳食知识库管理</h2>
+      <h2>📚 考研知识库管理</h2>
       <div class="header-actions">
         <el-button type="success" @click="openUploadDialog">
           <el-icon><Upload /></el-icon> 上传文件
@@ -67,7 +67,7 @@
     <!-- 文档列表 -->
     <el-card shadow="never">
       <el-table :data="documents" v-loading="loading" stripe>
-        <el-table-column label="指南名称" min-width="180" show-overflow-tooltip>
+        <el-table-column label="资料名称" min-width="180" show-overflow-tooltip>
           <template #default="{ row }">{{ displayName(row) }}</template>
         </el-table-column>
         <el-table-column label="文件类型" width="100" align="center">
@@ -201,8 +201,8 @@
     <!-- 编辑对话框（只读） -->
     <el-dialog v-model="dialogVisible" title="编辑文档信息" width="500px" destroy-on-close>
       <el-form :model="form" label-width="100px">
-        <el-form-item label="指南名称">
-          <el-input v-model="form.guide_name" placeholder="如：成人糖尿病食养指南" />
+        <el-form-item label="资料名称">
+          <el-input v-model="form.guide_name" placeholder="如：2024年数学一真题解析" />
         </el-form-item>
         <el-form-item label="分类">
           <el-select v-model="form.category" placeholder="选择分类" style="width: 100%">
@@ -319,26 +319,21 @@ const form = reactive({
 })
 
 const categoryOptions = [
-  { label: '糖尿病', value: '糖尿病' },
-  { label: '高血压', value: '高血压' },
-  { label: '高脂血症', value: '高脂血症' },
-  { label: '痛风', value: '痛风' },
-  { label: '肥胖', value: '肥胖' },
-  { label: '慢性肾脏病', value: '慢性肾脏病' },
-  { label: '肿瘤', value: '肿瘤' },
-  { label: '成人', value: '成人' },
-  { label: '儿童', value: '儿童' },
+  { label: '政治', value: '政治' },
+  { label: '英语', value: '英语' },
+  { label: '数学', value: '数学' },
+  { label: '专业课', value: '专业课' },
   { label: '通用', value: 'general' }
 ]
 
-const tagOptions = ['食养', '诊疗', '指南', '原则', '建议']
+const tagOptions = ['真题', '考点', '讲义', '笔记', '解析']
 
 const categoryType = (cat) => {
   const types = {
-    '糖尿病': 'danger',
-    '高血压': 'warning',
-    '痛风': 'danger',
-    '肥胖': 'warning',
+    '政治': 'warning',
+    '英语': 'primary',
+    '数学': 'danger',
+    '专业课': 'success',
     'general': 'info'
   }
   return types[cat] || 'info'

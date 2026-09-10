@@ -1,9 +1,9 @@
-<!-- Frontend Knowledge Base Hub - User-facing page -->
+﻿<!-- Frontend Knowledge Base Hub - User-facing page -->
 <template>
   <div class="knowledge-page">
     <div class="page-header">
-      <h2>📚 营养指南库</h2>
-      <p>卫健委发布的膳食营养指南，为个性化推荐提供专业依据</p>
+      <h2>📚 考研知识库</h2>
+      <p>上传并浏览你的考研资料（讲义、真题、笔记），按科目分类；问答助手会引用其中的内容回答。</p>
     </div>
 
     <!-- 分类标签 + 搜索（分两行） -->
@@ -34,7 +34,7 @@
       </div>
       <el-input
         v-model="searchKeyword"
-        placeholder="搜索指南名称或内容..."
+        placeholder="搜索资料名称或内容..."
         clearable
         class="search-input"
         @input="handleSearch"
@@ -80,7 +80,7 @@
     </div>
 
     <!-- 空状态 -->
-    <el-empty v-if="!loading && filteredGuides.length === 0" description="暂无指南数据" />
+    <el-empty v-if="!loading && filteredGuides.length === 0" description="知识库暂无资料" />
 
     <!-- 指南详情对话框 -->
     <el-dialog v-model="dialogVisible" :title="displayName(currentGuide)" width="900px" destroy-on-close>
@@ -120,7 +120,7 @@
       <template #footer>
         <el-button @click="dialogVisible = false">关闭</el-button>
         <el-button v-if="currentGuide?.source_file" @click="downloadPDF">下载原文件</el-button>
-        <el-button type="primary" @click="applyToDiet">应用到膳食规划</el-button>
+        <el-button type="primary" @click="applyToDiet">去问答大厅提问</el-button>
       </template>
     </el-dialog>
   </div>
@@ -146,16 +146,11 @@ const previewLoading = ref(false)
 
 // 与 admin 上传端一致的分类选项
 const categoryOptions = [
-  { label: '糖尿病',     value: '糖尿病' },
-  { label: '高血压',     value: '高血压' },
-  { label: '高脂血症',   value: '高脂血症' },
-  { label: '痛风',       value: '痛风' },
-  { label: '肥胖',       value: '肥胖' },
-  { label: '慢性肾脏病', value: '慢性肾脏病' },
-  { label: '肿瘤',       value: '肿瘤' },
-  { label: '成人',       value: '成人' },
-  { label: '儿童',       value: '儿童' },
-  { label: '通用',       value: 'general' },
+  { label: '政治', value: '政治' },
+  { label: '英语', value: '英语' },
+  { label: '数学', value: '数学' },
+  { label: '专业课', value: '专业课' },
+  { label: '通用', value: 'general' },
 ]
 // 用于 radio-button 渲染（取 value）
 const categories = computed(() => categoryOptions.map(c => c.value))
@@ -210,9 +205,7 @@ const cleanTextContent = (content) => {
 
 const getCategoryIcon = (cat) => {
   const icons = {
-    '糖尿病': '💉', '高血压': '🩺', '高脂血症': '💊', '痛风': '🦴',
-    '肥胖': '⚖️', '慢性肾脏病': '🫘', '肿瘤': '🩹',
-    '成人': '🧑', '儿童': '👶', 'general': '📖',
+    '政治': '📗', '英语': '📘', '数学': '📐', '专业课': '📙', 'general': '📖',
   }
   return icons[cat] || '📄'
 }
@@ -231,20 +224,15 @@ const toggleCategory = (cat) => {
 
 const coverClass = (cat) => {
   const cls = {
-    '糖尿病': 'cover-diabetes', '高血压': 'cover-hypertension',
-    '高脂血症': 'cover-lipid', '痛风': 'cover-gout',
-    '肥胖': 'cover-obesity', '慢性肾脏病': 'cover-kidney',
-    '肿瘤': 'cover-tumor', '成人': 'cover-adult',
-    '儿童': 'cover-child', 'general': 'cover-general',
+    '政治': 'cover-politics', '英语': 'cover-english', '数学': 'cover-math',
+    '专业课': 'cover-major', 'general': 'cover-general',
   }
   return cls[cat] || 'cover-general'
 }
 
 const getCategoryType = (cat) => {
   const types = {
-    '糖尿病': 'danger', '高血压': 'warning', '高脂血症': 'warning',
-    '痛风': 'danger', '肥胖': 'success', '慢性肾脏病': 'danger',
-    '肿瘤': 'danger', '成人': '', '儿童': 'success', 'general': 'info',
+    '政治': 'warning', '英语': 'primary', '数学': 'danger', '专业课': 'success', 'general': 'info',
   }
   return types[cat] || 'info'
 }
@@ -279,7 +267,7 @@ const downloadPDF = () => {
 }
 
 const applyToDiet = () => {
-  ElMessage.success('已将指南建议添加到当前对话上下文')
+  ElMessage.success('资料已加入对话上下文，去问答大厅提问')
   dialogVisible.value = false
   router.push('/front/chat')
 }

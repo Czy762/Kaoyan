@@ -4,13 +4,13 @@
       <div class="card-brand">
         <div class="brand-icon"><el-icon :size="48"><Food /></el-icon></div>
         <div class="brand-text">
-          <div class="brand-title">膳食智能助手</div>
-          <div class="brand-sub">个性化健康膳食规划系统</div>
+          <div class="brand-title">考研智学助手</div>
+          <div class="brand-sub">基于 RAG 的考研学习助手</div>
         </div>
       </div>
       <div class="card-title-row">
         <h1 class="card-title">欢迎回来</h1>
-        <p class="card-desc">登录你的账户，开启科学膳食规划之旅</p>
+        <p class="card-desc">登录你的账户，开启高效备考之旅</p>
       </div>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px" class="login-form">
         <el-form-item label="账号" prop="username">

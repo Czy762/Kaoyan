@@ -191,11 +191,13 @@ async def get_performance_metrics(_admin: dict = Depends(require_admin)):
     
     total_users = await mongo.users.count_documents({"role": "user"})
     try:
-        from app.services.recipe_db import get_all_recipes_raw
-        total_recipes = len(get_all_recipes_raw())
+        total_knowledge_docs = await mongo.knowledge_documents.count_documents({})
     except Exception:
-        total_recipes = 0
-    total_plans = await mongo.meal_plans.count_documents({})
+        total_knowledge_docs = 0
+    try:
+        total_conversations = await mongo.conversations.count_documents({})
+    except Exception:
+        total_conversations = 0
     
     day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
     
@@ -211,8 +213,8 @@ async def get_performance_metrics(_admin: dict = Depends(require_admin)):
     
     return PerformanceMetrics(
         total_users=total_users,
-        total_recipes=total_recipes,
-        total_meal_plans=total_plans,
+        total_knowledge_docs=total_knowledge_docs,
+        total_conversations=total_conversations,
         avg_latency_ms=0,
         p95_latency_ms=0,
         latency_over_5s_pct=0,

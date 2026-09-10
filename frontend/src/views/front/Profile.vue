@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="profile-page">
     <div class="page-header">
       <h2>个人中心</h2>
@@ -45,17 +45,17 @@
             <el-icon><View /></el-icon>
             <span id="memory-title">助手记忆如何使用</span>
           </div>
-          <p class="memory-intro">你可以随时查看和修改信息来源。助手不会把低置信体检结果自动写入健康依据。</p>
+          <p class="memory-intro">助手会结合你的备考记忆（目标、薄弱点、偏好）回答，信息来源可溯源。</p>
           <div class="memory-list">
             <article>
               <span class="memory-icon"><el-icon><User /></el-icon></span>
-              <div><strong>长期记忆</strong><p>健康档案中的体征、慢病、过敏原和长期偏好。</p></div>
-              <el-button text type="primary" @click="router.push('/front/archive')">管理档案</el-button>
+              <div><strong>长期记忆</strong><p>备考目标、科目偏好与学习约束。</p></div>
+              <el-button text type="primary" @click="router.push('/front/chat')">去问答大厅</el-button>
             </article>
             <article>
               <span class="memory-icon"><el-icon><Clock /></el-icon></span>
-              <div><strong>近期记忆</strong><p>历史方案与近期对话，用于理解最近做过的调整。</p></div>
-              <el-button text type="primary" @click="router.push('/front/history')">查看方案</el-button>
+              <div><strong>近期记忆</strong><p>近期对话与错题记录，用于了解最近的复习情况。</p></div>
+              <el-button text type="primary" @click="router.push('/front/study-plan')">学习计划</el-button>
             </article>
             <article>
               <span class="memory-icon"><el-icon><ChatDotRound /></el-icon></span>
@@ -70,15 +70,14 @@
       <el-col :xs="24" :lg="14">
         <div class="info-card medical-upload-card">
           <div class="card-title">
-            <el-icon><DocumentChecked /></el-icon>
-            <span>体检单饮食分析</span>
+            <el-icon><ChatDotRound /></el-icon>
+            <span>备考小贴士</span>
           </div>
-          <p class="medical-copy">上传体检单后会提取指标。低置信度或单位不明确的数值必须由你确认，医生能力仅提供饮食相关建议，不替代诊断。</p>
-          <AttachmentTray :profile-id="selectedProfileId" :kinds="['medical_report']" @uploaded="handleMedicalUpload" />
-          <div v-if="medicalResult" class="medical-result">
-            <strong>上传已受理</strong>
-            <span>{{ medicalResult.message || '可前往 AI 对话继续确认提取指标并获取饮食建议。' }}</span>
-            <el-button type="primary" plain @click="router.push('/front/chat')">前往 AI 对话</el-button>
+          <p class="medical-copy">在问答大厅上传题目图片，助手会直接识别并讲解；告诉助手目标院校、专业与薄弱科目，回答会更贴合你。</p>
+          <div class="medical-result">
+            <strong>如何开始</strong>
+            <span>去「AI 问答大厅」提问或拍题，或在「考研知识库」上传你的资料。</span>
+            <el-button type="primary" plain @click="router.push('/front/chat')">去问答大厅</el-button>
           </div>
         </div>
 
@@ -154,10 +153,9 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Lock, InfoFilled, DocumentChecked, View, User, Clock, ChatDotRound } from '@element-plus/icons-vue'
+import { Lock, InfoFilled, View, User, Clock, ChatDotRound } from '@element-plus/icons-vue'
 import userApi from '@/api/user'
 import { useUserStore } from '@/pinia/userStore'
-import AttachmentTray from '@/components/chat/AttachmentTray.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -165,10 +163,8 @@ const userStore = useUserStore()
 const userInfo = ref({})
 const pwdFormRef = ref(null)
 const submitting = ref(false)
-const medicalResult = ref(null)
 const userLoading = ref(false)
 const userError = ref(false)
-const selectedProfileId = computed(() => userInfo.value.profile_id || '')
 
 const pwdForm = reactive({
   old_password: '',
@@ -250,9 +246,7 @@ const resetPwd = () => {
   pwdFormRef.value?.clearValidate()
 }
 
-const handleMedicalUpload = ({ result }) => {
-  medicalResult.value = result
-}
+
 
 onMounted(() => {
   fetchUserInfo()

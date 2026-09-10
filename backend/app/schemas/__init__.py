@@ -210,8 +210,8 @@ class BlacklistConfig(ApiSchema):
 
 class PerformanceMetrics(ApiSchema):
     total_users: int
-    total_recipes: int
-    total_meal_plans: int
+    total_knowledge_docs: int
+    total_conversations: int
     avg_latency_ms: float
     p95_latency_ms: float
     latency_over_5s_pct: float

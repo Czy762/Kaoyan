@@ -1,6 +1,6 @@
 <template>
   <div class="chat-hall">
-    <aside class="chat-sidebar" aria-label="会话与档案">
+    <aside class="chat-sidebar" aria-label="会话与备考信息">
       <section v-loading="historyLoading" class="panel-card history-panel">
         <header class="panel-header">
           <span class="panel-title"><el-icon><ChatDotRound /></el-icon>历史会话</span>
@@ -23,10 +23,10 @@
               <span class="session-title">{{ item.title || '未命名会话' }}</span>
               <span class="session-time">{{ formatSessionTime(item.updated_at || item.created_at) }}</span>
             </div>
-            <el-button 
-              class="delete-btn" 
-              size="small" 
-              text 
+            <el-button
+              class="delete-btn"
+              size="small"
+              text
               @click.stop="deleteSession(item.id)"
             >
               <el-icon><Delete /></el-icon>
@@ -36,32 +36,22 @@
         <el-empty v-else description="暂无历史会话" :image-size="56" />
       </section>
 
-      <section v-loading="profileLoading" class="panel-card profile-panel">
+      <section class="panel-card profile-panel">
         <header class="panel-header">
-          <span class="panel-title"><el-icon><User /></el-icon>当前档案</span>
+          <span class="panel-title"><el-icon><User /></el-icon>备考信息</span>
         </header>
         <div class="profile-body">
-          <label class="field-label" for="chat-profile">健康档案</label>
-          <el-select id="chat-profile" v-model="profileId" placeholder="请选择档案" class="profile-select">
-            <el-option v-for="profile in profiles" :key="profile.id" :label="profile.name" :value="profile.id" />
-          </el-select>
-          <dl v-if="currentProfile" class="profile-facts">
-            <div><dt>身高</dt><dd>{{ heightDisplay }}</dd></div>
-            <div><dt>活动量</dt><dd>{{ activityDisplay }}</dd></div>
-            <div><dt>慢病约束</dt><dd>{{ chronicDisplay }}</dd></div>
-            <div><dt>过敏原</dt><dd>{{ allergenDisplay }}</dd></div>
-          </dl>
-          <p v-if="currentProfile" class="profile-source">来自长期记忆。档案变更后，后续建议会使用最新内容。</p>
-          <p v-else class="empty-copy">选择档案后，助手会按真实健康信息给出建议。</p>
+          <p class="empty-copy">告诉助手你的目标院校、专业与薄弱科目，回答会更贴合你的情况（例如：「记住我要考 408，线代是弱项」）。</p>
+          <p class="profile-source">助手会从对话中沉淀备考记忆，用于后续个性化回答。</p>
         </div>
       </section>
     </aside>
 
-    <section class="panel-card chat-main" aria-label="AI 膳食对话">
+    <section class="panel-card chat-main" aria-label="AI 考研问答">
       <header class="chat-header">
         <div>
-          <h1>AI 膳食助手</h1>
-          <p>{{ currentProfile ? `正在使用「${currentProfile.name}」档案` : '请先选择健康档案' }}</p>
+          <h1>AI 考研助手</h1>
+          <p>基于你的知识库资料回答，引用《资料名》页码可溯源</p>
         </div>
         <el-button :disabled="!messages.length" @click="clearChat">
           <el-icon><Delete /></el-icon>清空当前会话
@@ -70,9 +60,9 @@
 
       <div ref="chatContainer" class="chat-body" aria-live="polite">
         <div v-if="!messages.length" class="welcome-state">
-          <el-icon class="welcome-icon"><Food /></el-icon>
-          <h2>从一个具体需求开始</h2>
-          <p>可以询问菜谱、调整当前方案，或上传食物图片和体检单。</p>
+          <el-icon class="welcome-icon"><Reading /></el-icon>
+          <h2>从一个具体问题开始</h2>
+          <p>可以问知识点、讲解题目、生成备考计划，或上传题目图片直接识别。</p>
           <div class="suggestion-list">
             <button v-for="chip in quickChips" :key="chip" @click="quickInput(chip)">{{ chip }}</button>
           </div>
@@ -81,13 +71,13 @@
         <article v-for="message in messages" :key="message.id" class="message-row" :class="message.role">
           <div class="message-avatar" aria-hidden="true">
             <el-icon v-if="message.role === 'assistant'"><Service /></el-icon>
-            <span v-else>{{ currentProfile?.name?.charAt(0) || '我' }}</span>
+            <span v-else>我</span>
           </div>
           <div class="message-bubble" :class="{ warning: message.warning }">
             <p v-html="formatMessageWithCitations(message.content)"></p>
             <ul v-if="message.attachments?.length" class="attachment-summary">
               <li v-for="attachment in message.attachments" :key="attachment.id || attachment.name">
-                {{ attachment.kind === 'medical_report' ? '体检单' : '食物图片' }}：{{ attachment.name }}
+                题目图片：{{ attachment.name }}
               </li>
             </ul>
             <!-- 显示溯源标注 -->
@@ -117,35 +107,21 @@
         </div>
       </div>
 
-      <div v-if="pendingMedicalMetrics.length" class="medical-confirm" data-medical-confirm role="alert" aria-labelledby="medical-confirm-title">
-        <div>
-          <strong id="medical-confirm-title"><el-icon><WarningFilled /></el-icon>请确认体检单提取结果</strong>
-          <p>低置信度或单位不明确的值不会直接用于饮食分析。</p>
-        </div>
-        <div class="metric-grid">
-          <label v-for="metric in pendingMedicalMetrics" :key="metric.field">
-            <span>{{ metric.label || metric.field }} {{ metric.unit || '' }}<em v-if="metric.confidence != null">置信度 {{ Math.round(metric.confidence * 100) }}%</em></span>
-            <el-input v-model="metric.value" />
-          </label>
-        </div>
-        <el-button type="primary" @click="confirmMedicalMetrics">确认这些数值</el-button>
-      </div>
-
       <footer class="chat-footer">
-        <label class="field-label" for="chat-message">输入饮食需求</label>
+        <label class="field-label" for="chat-message">输入你的问题</label>
         <el-input
           id="chat-message"
           v-model="userInput"
           type="textarea"
           :rows="3"
           resize="none"
-          placeholder="例如：晚餐清淡一些，保留已经锁定的菜品"
+          placeholder="例如：讲讲重要极限的定义"
           @keydown.enter.ctrl.prevent="sendMessage"
         />
         <div class="composer-actions">
           <div class="media-actions">
             <VoiceRecorder @confirmed="useTranscript" />
-            <AttachmentTray :profile-id="profileId" @uploaded="handleAttachment" />
+            <AttachmentTray :kinds="['question']" @uploaded="handleAttachment" />
           </div>
           <el-button type="primary" size="large" :disabled="!canSend" :loading="isStreaming" @click="sendMessage">
             <el-icon><Promotion /></el-icon>发送
@@ -154,7 +130,7 @@
         <div v-if="pendingAttachments.length" class="pending-attachments" role="status">
           <span>待随本次消息发送：</span>
           <el-tag v-for="item in pendingAttachments" :key="item.id || item.name" effect="plain" type="success">
-            {{ item.kind === 'medical_report' ? '体检单' : '食物图片' }}：{{ item.name }}
+            题目图片：{{ item.name }}
           </el-tag>
         </div>
         <p class="composer-hint">Ctrl + Enter 发送。语音转写必须确认后才会填入输入框。</p>
@@ -196,57 +172,37 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ChatDotRound, Delete, Download, Food, Loading, Plus, Promotion, Service, User, WarningFilled } from '@element-plus/icons-vue'
-import archiveApi from '@/api/archive'
+import { ChatDotRound, Delete, Download, Loading, Plus, Promotion, Reading, Service, User } from '@element-plus/icons-vue'
 import chatApi from '@/api/chat'
 import { knowledgeApi } from '@/api/knowledge'
 import AttachmentTray from '@/components/chat/AttachmentTray.vue'
 import VoiceRecorder from '@/components/chat/VoiceRecorder.vue'
 import { useChatStore } from '@/pinia/chatStore'
-import { useDietStore } from '@/pinia/dietStore'
 
 const router = useRouter()
+const route = useRoute()
 
 const chatStore = useChatStore()
-const dietStore = useDietStore()
-const profiles = ref([])
 const profileId = ref('')
 const userInput = ref('')
 const chatContainer = ref(null)
 const pendingAttachments = ref([])
-const pendingMedicalMetrics = ref([])
 const historyLoading = ref(false)
-const profileLoading = ref(false)
 const historyError = ref(false)
 const previewLoading = ref(false)
 const previewVisible = ref(false)
 const previewData = ref(null)
 const previewError = ref('')
 
-const quickChips = ['晚餐清淡一些', '调整当前方案的蛋白质', '分析今天的营养摄入', '推荐一道 20 分钟内完成的菜']
+const quickChips = ['极限的定义是什么', '2024年数学一真题怎么解', '帮我做个冲刺阶段复习计划', '错题总是反复出错怎么办']
 const messages = computed(() => chatStore.messages)
 const currentSession = computed(() => chatStore.currentSession)
 const isStreaming = computed(() => chatStore.isStreaming)
 const streamStage = computed(() => chatStore.streamStage)
-const currentProfile = computed(() => profiles.value.find(item => item.id === profileId.value) || null)
-const heightDisplay = computed(() => currentProfile.value?.height_cm ? `${currentProfile.value.height_cm} cm` : '未记录')
-const activityDisplay = computed(() => {
-  const profile = currentProfile.value
-  // 仅显示真实存在的活动量数据，不生成伪默认值
-  return profile?.activity_level || profile?.indicators?.activity_level || profile?.preferences?.activity_level || profile?.recent_activity || '未记录'
-})
-const chronicDisplay = computed(() => {
-  const values = currentProfile.value?.chronic || currentProfile.value?.chronic_conditions || []
-  return Array.isArray(values) && values.length ? values.join('、') : '未记录'
-})
-const allergenDisplay = computed(() => {
-  const values = currentProfile.value?.allergens || []
-  return Array.isArray(values) && values.length ? values.join('、') : '未记录'
-})
 const historyItems = computed(() => Object.values(chatStore.sessions).sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at)))
-const canSend = computed(() => Boolean(userInput.value.trim() && !isStreaming.value && !pendingMedicalMetrics.value.length))
+const canSend = computed(() => Boolean(userInput.value.trim() && !isStreaming.value))
 
 function createConversationId() {
   return `conversation-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -265,7 +221,6 @@ function formatSessionTime(value) {
 async function selectSession(id) {
   chatStore.cancelStream()
   await chatStore.loadSession(id)
-  profileId.value = chatStore.sessions[id]?.profile_id || profileId.value
   scrollToBottom()
 }
 
@@ -273,14 +228,12 @@ function newChat() {
   chatStore.cancelStream()
   chatStore.setSession({ id: createConversationId(), profile_id: profileId.value })
   pendingAttachments.value = []
-  pendingMedicalMetrics.value = []
   userInput.value = ''
 }
 
 function clearChat() {
   chatStore.clearMessages()
   pendingAttachments.value = []
-  pendingMedicalMetrics.value = []
 }
 
 async function deleteSession(sessionId) {
@@ -369,21 +322,8 @@ function handleAttachment({ kind, file, result }) {
     status: 'uploaded'
   }
   pendingAttachments.value.push(attachment)
-  if (kind === 'medical_report') {
-    pendingMedicalMetrics.value = (result.confirmations || result.metrics || [])
-      .filter(item => item.requires_confirmation !== false)
-      .map(item => ({ ...item }))
-  }
-  const label = kind === 'medical_report' ? '体检单' : '食物图片'
-  userInput.value = userInput.value || `请分析我上传的${label}`
-  ElMessage.success(`${label}已添加，发送消息时将一起处理`)
-}
-
-function confirmMedicalMetrics() {
-  const attachment = pendingAttachments.value.find(item => item.kind === 'medical_report')
-  if (attachment) attachment.confirmations = pendingMedicalMetrics.value.map(item => ({ field: item.field, value: item.value, unit: item.unit }))
-  pendingMedicalMetrics.value = []
-  ElMessage.success('已确认，发送消息后开始饮食相关分析')
+  userInput.value = userInput.value || '请分析我上传的题目图片'
+  ElMessage.success('题目图片已添加，发送消息时将一起处理')
 }
 
 function eventText(payload) {
@@ -394,7 +334,6 @@ function eventText(payload) {
 async function sendMessage() {
   if (!canSend.value) return
   if (!chatStore.currentSession) newChat()
-  // 如果选择了档案，使用档案ID；否则使用空数组
   const profileIds = profileId.value ? [profileId.value] : []
 
   const conversationId = chatStore.currentSession
@@ -417,14 +356,10 @@ async function sendMessage() {
     }, {
       signal: controller.signal,
       onEvent(type, payload) {
-        if (type === 'accepted') chatStore.streamStage = '已接收，正在检索档案与菜谱'
+        if (type === 'accepted') chatStore.streamStage = '已接收，正在检索知识库'
         if (type === 'token') chatStore.appendAssistantToken(eventText(payload))
         if (type === 'clarification') chatStore.addMessage({ role: 'assistant', content: eventText(payload) })
         if (type === 'warning') chatStore.addMessage({ role: 'assistant', content: eventText(payload), warning: true })
-        if (type === 'plan_patch') {
-          dietStore.applyPlanPatch(payload.patch || payload.operations || [])
-          chatStore.streamStage = '已局部更新当前方案'
-        }
         if (type === 'completed') chatStore.finishAssistant(payload || {})
         if (type === 'error') throw new Error(eventText(payload) || '对话处理失败')
         scrollToBottom()
@@ -448,18 +383,13 @@ watch(profileId, (value) => {
 }, { immediate: true })
 
 onMounted(async () => {
-  profileLoading.value = true
-  historyLoading.value = true
-  const [profilesResult, historyResult] = await Promise.allSettled([
-    archiveApi.getList({ page: 1, page_size: 100 }),
-    chatStore.loadHistory()
-  ])
-  if (profilesResult.status === 'fulfilled') {
-    profiles.value = profilesResult.value.items || []
-    profileId.value = profiles.value[0]?.id || ''
+  // 支持从其它页面带预填问题进入（如学习计划/错题本的快捷提问）
+  if (route.query.prompt && !userInput.value) {
+    userInput.value = String(route.query.prompt)
   }
-  historyError.value = historyResult.status === 'rejected'
-  profileLoading.value = false
+  historyLoading.value = true
+  const historyResult = await chatStore.loadHistory()
+  historyError.value = historyResult === false
   historyLoading.value = false
   if (!chatStore.currentSession) {
     const first = historyItems.value[0]
@@ -494,21 +424,14 @@ onBeforeUnmount(() => chatStore.cancelStream())
 .session-time { font-size: 12px; color: var(--color-text-secondary); }
 .profile-body { padding: 16px; }
 .field-label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; color: var(--color-text-regular); }
-.profile-select { width: 100%; }
-.profile-facts { margin: 14px 0 0; display: grid; gap: 8px; }
-.profile-facts div { display: flex; justify-content: space-between; gap: 12px; }
-.profile-facts dt { color: var(--color-text-secondary); }
-.profile-facts dd { margin: 0; color: var(--color-text-primary); font-weight: 600; }
-.profile-facts dd { max-width: 160px; text-align: right; overflow-wrap: anywhere; }
-.profile-source { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 12px; line-height: 1.55; }
 .side-alert { margin: 10px; width: auto; }
 .empty-copy { color: var(--color-text-secondary); line-height: 1.6; margin: 14px 0 0; }
+.profile-source { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 12px; line-height: 1.55; }
 .chat-main { min-height: calc(100vh - 128px); display: grid; grid-template-rows: auto minmax(340px, 1fr) auto auto; height: calc(100vh - 128px); }
 .chat-body { padding: 24px; overflow-y: auto; overflow-x: hidden; background: #f8fcf9; flex: 1; min-height: 0; }
 .chat-header { min-height: 76px; padding: 14px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--color-border); background: linear-gradient(135deg, var(--color-primary-50), #fff); }
 .chat-header h1 { font-size: 19px; margin: 0 0 3px; color: var(--color-text-primary); }
 .chat-header p { margin: 0; color: var(--color-text-secondary); }
-.chat-body { padding: 24px; overflow-y: auto; overflow-x: hidden; background: #f8fcf9; flex: 1; min-height: 0; }
 .welcome-icon { font-size: 48px; color: var(--color-primary); margin-bottom: 14px; }
 .welcome-state h2 { margin: 0 0 8px; color: var(--color-text-primary); }
 .welcome-state p { color: var(--color-text-secondary); margin: 0; }
@@ -524,12 +447,6 @@ onBeforeUnmount(() => chatStore.cancelStream())
 .message-bubble p { margin: 0; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
 .attachment-summary { margin: 10px 0 0; padding-left: 18px; font-size: 13px; }
 .agent-status { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
-.medical-confirm { padding: 16px 22px; border-top: 1px solid #f0d49a; border-bottom: 1px solid #f0d49a; background: #fffaf0; display: grid; gap: 14px; flex-shrink: 0; }
-.medical-confirm p { margin: 4px 0 0; color: var(--color-text-secondary); }
-.medical-confirm strong { display: inline-flex; align-items: center; gap: 7px; color: #6C4800; }
-.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-.metric-grid label span { display: block; margin-bottom: 6px; font-size: 13px; color: var(--color-text-regular); }
-.metric-grid label span em { display: block; margin-top: 2px; color: #7A5200; font-size: 12px; font-style: normal; }
 .chat-footer { padding: 16px 22px 18px; border-top: 1px solid var(--color-border); background: #fff; flex-shrink: 0; }
 .composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; }
 .media-actions { display: flex; flex-wrap: wrap; gap: 8px; }

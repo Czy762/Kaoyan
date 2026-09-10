@@ -1,4 +1,4 @@
-"""FastAPI main application entry point."""
+﻿"""FastAPI main application entry point."""
 from __future__ import annotations
 import asyncio
 import sys
@@ -24,8 +24,6 @@ from app.core.mongo_db import get_mongo
 from app.core.config import settings
 from app.infrastructure.repositories import ServiceFactories, create_services
 from app.services.cache_service import cache
-from app.services.recipe_db import get_active_recipes
-from app.services.faiss_indexer import get_faiss
 
 
 @asynccontextmanager
@@ -36,8 +34,8 @@ async def _legacy_lifespan(app: FastAPI):
             "milvus": "unavailable",
             "redis": "unavailable",
         }
-    if not hasattr(app.state, "recipe_count"):
-        app.state.recipe_count = 0
+    if not hasattr(app.state, "knowledge_count"):
+        app.state.knowledge_count = 0
 
     if getattr(app.state, "skip_legacy_startup", False):
         yield
@@ -52,32 +50,14 @@ async def _legacy_lifespan(app: FastAPI):
         app.state.dependency_health["redis"] = "unavailable"
         logger.warning(f"Redis connection failed: {e}")
 
-    indexer = get_faiss()
-    recipes = get_active_recipes()
-    app.state.recipe_count = len(recipes)
-    if not indexer.load():
-        if recipes:
-            indexer.rebuild(recipes)
-            logger.info(f"FAISS index built with {len(recipes)} recipes")
-        else:
-            logger.warning("No recipes found; run scripts/generate_recipes.py first")
-    else:
-        logger.info(f"FAISS index loaded ({indexer._index.ntotal if indexer._index else 0} vectors)")
-
-    from app.services.recipe_db import get_blacklist_config, save_blacklist_config
-    cfg = await get_blacklist_config()
-    if not cfg.get("global_allergens"):
-        default = {
-            "global_allergens": ["花生", "海鲜", "坚果", "鸡蛋", "牛奶", "大豆", "小麦", "芒果", "芝麻"],
-            "chronic_restrictions": {
-                "高血压": ["咸菜", "腌制品", "味精", "高盐酱油"],
-                "糖尿病": ["蔗糖", "葡萄糖", "蜂蜜", "甜点"],
-                "痛风": ["啤酒", "动物内脏", "沙丁鱼", "浓肉汤", "火锅"],
-                "高血脂": ["肥肉", "动物油", "油炸食品", "奶油"],
-            }
-        }
-        await save_blacklist_config(default)
-        logger.info("Blacklist config seeded")
+    # 启动时统计考研知识库文档数，供 /health 与后台仪表盘展示
+    try:
+        mongo = await get_mongo().__anext__()
+        app.state.knowledge_count = await mongo.knowledge_documents.count_documents({})
+        logger.info(f"考研知识库文档数: {app.state.knowledge_count}")
+    except Exception as e:
+        app.state.knowledge_count = 0
+        logger.warning(f"Failed to load knowledge count: {e}")
 
     yield
 
@@ -139,7 +119,7 @@ async def health():
         "status": "ok",
         "version": "2.0.0",
         "app": settings.APP_NAME,
-        "recipes": app.state.recipe_count,
+        "knowledge_documents": app.state.knowledge_count,
         "dependencies": app.state.dependency_health,
         "versions": {
             "api": "2.0.0",
@@ -168,16 +148,11 @@ def _register_routers():
     routers = [
         ("auth",        "app.routers.auth"),
         ("profile",     "app.routers.profile"),
-        ("recommend",   "app.routers.recommendation"),
-        ("recipe",      "app.routers.recipe_router"),
         ("admin",       "app.routers.admin"),
         ("eval",        "app.routers.eval"),
-        ("meals",       "app.routers.meals"),
         ("multimodal",  "app.routers.multimodal"),
         ("conversation", "app.routers.conversation"),
         ("uploads", "app.routers.uploads"),
-        ("plans", "app.routers.plans"),
-        ("period_plans", "app.routers.period_plans"),
         ("knowledge", "app.routers.knowledge"),
     ]
     import importlib

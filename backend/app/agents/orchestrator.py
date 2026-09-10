@@ -2,28 +2,24 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Sequence
+from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field
 from typing import Any
 
 from ..memory.models import MemorySnapshot
-from ..safety.models import RecipeCandidate
-from ..safety.validator import RecipeAllowlist, SafetyEngine, SafetyValidationError
 from .answer import AnswerAgent
 from .models import (
     AgentContext,
     AgentName,
     AgentResult,
-    DoctorResult,
     Evidence,
     Intent,
-    NutritionResult,
-    PlanResult,
+    StudyPlanResult,
     TurnResult,
     TurnStatus,
 )
 from .router import IntentRouter
-from .specialists import DoctorAgent, MemoryAgent, NutritionAgent, PlannerAgent, RetrievalAgent
+from .specialists import MemoryAgent, RetrievalAgent, StudyPlannerAgent
 
 
 class AgentDependencyError(RuntimeError):
@@ -41,78 +37,67 @@ class _PreparedTurn:
     results: dict[AgentName, AgentResult[Any]] = field(default_factory=dict)
     memory: MemorySnapshot | None = None
     evidence: list[Evidence] = field(default_factory=list)
-    nutrition: NutritionResult | None = None
-    plan: PlanResult | None = None
-    doctor: DoctorResult | None = None
-    safe_recipes: list[RecipeCandidate] = field(default_factory=list)
-    allowlist: RecipeAllowlist | None = None
+    plan: StudyPlanResult | None = None
     status: TurnStatus = TurnStatus.COMPLETED
     clarification: str | None = None
     warnings: list[str] = field(default_factory=list)
 
 
 class AgentOrchestrator:
-    """Runs only the nodes selected by the intent graph and guards turn isolation."""
+    """按意图图执行所选节点，并保证轮次隔离（防止跨轮串用结果）。"""
 
     def __init__(
         self,
         *,
         answer: AnswerAgent,
-        safety: SafetyEngine,
         memory: MemoryAgent | None = None,
         retrieval: RetrievalAgent | None = None,
-        nutrition: NutritionAgent | None = None,
-        planner: PlannerAgent | None = None,
-        doctor: DoctorAgent | None = None,
+        planner: StudyPlannerAgent | None = None,
         router: IntentRouter | None = None,
-        node_timeout_seconds: float = 8.0,
+        node_timeout_seconds: float = 15.0,
     ) -> None:
         self._answer = answer
-        self._safety = safety
         self._memory = memory
         self._retrieval = retrieval
-        self._nutrition = nutrition
         self._planner = planner
-        self._doctor = doctor
         self._router = router or IntentRouter()
         self._timeout = node_timeout_seconds
+        # 最近一轮的检索证据 / 告警 / 意图（供上层组装引用与指标），与检索器 last_diagnostics 同模式
+        self.last_evidence: list[Evidence] = []
+        self.last_warnings: list[str] = []
+        self.last_intent: Intent | None = None
 
     async def run(self, context: AgentContext) -> TurnResult:
         prepared = await self._prepare(context)
         if prepared.status == TurnStatus.NEEDS_CONFIRMATION:
-            return self._turn_result(prepared, prepared.clarification or "请先确认关键信息。")
-        if prepared.status == TurnStatus.NO_SAFE_RESULT:
-            return self._turn_result(prepared, "没有满足全部硬约束的可用菜谱，请仅调整非安全类偏好后重试。")
-
+            return self._turn_result(prepared, prepared.clarification or "请先补充必要信息。")
+        if prepared.status == TurnStatus.NO_RESULT:
+            return self._turn_result(prepared, "当前没有检索到相关知识，请稍后再试或补充资料。")
         answer_result = await self._run_answer(prepared)
         prepared.results[AgentName.ANSWER] = answer_result
         return self._turn_result(prepared, str(answer_result.payload))
 
     async def stream(self, context: AgentContext) -> AsyncIterator[str]:
         prepared = await self._prepare(context)
+        self.last_evidence = prepared.evidence
+        self.last_warnings = list(dict.fromkeys(prepared.warnings))
+        self.last_intent = prepared.intent
         if prepared.status == TurnStatus.NEEDS_CONFIRMATION:
-            yield prepared.clarification or "请先确认关键信息。"
+            yield prepared.clarification or "请先补充必要信息。"
             return
-        if prepared.status == TurnStatus.NO_SAFE_RESULT:
-            yield "没有满足全部硬约束的可用菜谱，请仅调整非安全类偏好后重试。"
+        if prepared.status == TurnStatus.NO_RESULT:
+            yield "当前没有检索到相关知识，请稍后再试或补充资料。"
             return
         async for token in self._answer.stream(
             prepared.context,
             memory=prepared.memory,
             evidence=prepared.evidence,
-            nutrition=prepared.nutrition,
             plan=prepared.plan,
-            doctor=prepared.doctor,
-            safe_recipes=prepared.safe_recipes,
-            allowlist=prepared.allowlist,
         ):
             yield token
 
     async def _prepare(self, context: AgentContext) -> _PreparedTurn:
-        intent = context.intent or self._router.classify(
-            context.user_message,
-            has_food_image_terms=bool(context.food_search_terms),
-        )
+        intent = context.intent or self._router.classify(context.user_message)
         prepared = _PreparedTurn(context=context, intent=intent)
         graph = self._router.graph_for(intent)
 
@@ -132,57 +117,14 @@ class AgentOrchestrator:
         if retrieval_result is not None:
             prepared.evidence = [Evidence.model_validate(item) for item in retrieval_result.payload]
 
-        recipe_intent = intent in {
-            Intent.RECIPE_SEARCH,
-            Intent.NUTRITION_ANALYSIS,
-            Intent.MEAL_PLAN,
-            Intent.FOOD_IMAGE_SEARCH,
-        }
-        if recipe_intent:
-            candidates = self._canonical_candidates(context.candidate_recipes, prepared.evidence)
-            constraints = self._safety.union_constraints(context.participant_constraints)
-            validation = self._safety.pre_validate(
-                candidates,
-                constraints,
-                require_nutrition=context.require_precise_nutrition,
-            )
-            prepared.warnings.extend(issue.message for issue in validation.issues)
-            prepared.safe_recipes = validation.accepted
-            if not prepared.safe_recipes:
-                prepared.status = TurnStatus.NO_SAFE_RESULT
-                return prepared
-            prepared.allowlist = RecipeAllowlist(validation.allowed_recipe_ids)
-
         for name in graph.sequential:
             if name == AgentName.ANSWER:
                 continue
             result = await self._run_sequential(name, prepared)
             self._accept_result(context, result)
             prepared.results[name] = result
-            if name == AgentName.NUTRITION:
-                prepared.nutrition = NutritionResult.model_validate(result.payload)
-            elif name == AgentName.PLANNER:
-                prepared.plan = PlanResult.model_validate(result.payload)
-                if prepared.allowlist is None:
-                    raise SafetyValidationError("规划 Agent 缺少候选菜谱白名单")
-                constraints = self._safety.union_constraints(context.participant_constraints)
-                post = self._safety.post_validate(
-                    prepared.plan.recipe_ids,
-                    prepared.allowlist,
-                    prepared.safe_recipes,
-                    constraints,
-                    require_nutrition=context.require_precise_nutrition,
-                )
-                prepared.warnings.extend(issue.message for issue in post.issues)
-                if not post.safe or not post.accepted:
-                    prepared.status = TurnStatus.NO_SAFE_RESULT
-                    return prepared
-            elif name == AgentName.DOCTOR:
-                prepared.doctor = DoctorResult.model_validate(result.payload)
-                if prepared.doctor.needs_confirmation:
-                    prepared.status = TurnStatus.NEEDS_CONFIRMATION
-                    prepared.clarification = prepared.doctor.clarification
-                    return prepared
+            if name == AgentName.PLANNER:
+                prepared.plan = StudyPlanResult.model_validate(result.payload)
         return prepared
 
     async def _run_initial(self, name: AgentName, context: AgentContext) -> AgentResult[Any]:
@@ -193,21 +135,9 @@ class AgentOrchestrator:
         raise AgentDependencyError(f"节点 {name} 不能出现在并行首批")
 
     async def _run_sequential(self, name: AgentName, prepared: _PreparedTurn) -> AgentResult[Any]:
-        if name == AgentName.NUTRITION:
-            return await self._timed(
-                self._require(self._nutrition, name).run(prepared.context, prepared.safe_recipes)
-            )
         if name == AgentName.PLANNER:
             return await self._timed(
-                self._require(self._planner, name).run(
-                    prepared.context,
-                    prepared.safe_recipes,
-                    prepared.nutrition,
-                )
-            )
-        if name == AgentName.DOCTOR:
-            return await self._timed(
-                self._require(self._doctor, name).run(prepared.context, prepared.evidence)
+                self._require(self._planner, name).run(prepared.context)
             )
         raise AgentDependencyError(f"未知顺序节点: {name}")
 
@@ -217,11 +147,7 @@ class AgentOrchestrator:
                 prepared.context,
                 memory=prepared.memory,
                 evidence=prepared.evidence,
-                nutrition=prepared.nutrition,
                 plan=prepared.plan,
-                doctor=prepared.doctor,
-                safe_recipes=prepared.safe_recipes,
-                allowlist=prepared.allowlist,
             )
         )
         self._accept_result(prepared.context, result)
@@ -246,19 +172,7 @@ class AgentOrchestrator:
             )
 
     @staticmethod
-    def _canonical_candidates(
-        supplied: Sequence[RecipeCandidate],
-        evidence: Sequence[Evidence],
-    ) -> list[RecipeCandidate]:
-        by_id = {recipe.recipe_id: recipe for recipe in supplied}
-        for item in evidence:
-            if item.recipe is not None:
-                by_id[item.recipe.recipe_id] = item.recipe
-        return list(by_id.values())
-
-    @staticmethod
     def _turn_result(prepared: _PreparedTurn, answer: str) -> TurnResult:
-        recipe_ids = prepared.plan.recipe_ids if prepared.plan is not None else []
         return TurnResult(
             turn_id=prepared.context.turn_id,
             profile_id=prepared.context.profile_id,
@@ -266,8 +180,8 @@ class AgentOrchestrator:
             intent=prepared.intent,
             status=prepared.status,
             answer=answer,
-            recipe_ids=recipe_ids,
             clarification=prepared.clarification,
             warnings=list(dict.fromkeys(prepared.warnings)),
+            evidence=prepared.evidence,
             agent_results=prepared.results,
         )

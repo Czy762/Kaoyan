@@ -7,14 +7,14 @@ from typing import Any
 
 from ..memory.models import MemorySnapshot
 from ..multimodal.client import MultimodalClient
-from ..multimodal.models import ChatMessage
-from ..safety.models import RecipeCandidate
-from ..safety.validator import RecipeAllowlist
-from .models import AgentContext, AgentName, AgentResult, DoctorResult, Evidence, NutritionResult, PlanResult
+from ..multimodal.models import ChatMessage, ContentPart
+from .models import AgentContext, AgentName, AgentResult, Evidence, StudyPlanResult
 from .specialists import result_for
 
 
 class AnswerAgent:
+    """考研回答生成：仅依据检索证据、学习记忆与计划输出回答，保证可溯源。"""
+
     def __init__(self, client: MultimodalClient) -> None:
         self._client = client
 
@@ -24,43 +24,41 @@ class AnswerAgent:
         *,
         memory: MemorySnapshot | None,
         evidence: Sequence[Evidence],
-        nutrition: NutritionResult | None,
-        plan: PlanResult | None,
-        doctor: DoctorResult | None,
-        safe_recipes: Sequence[RecipeCandidate],
-        allowlist: RecipeAllowlist | None,
+        plan: StudyPlanResult | None,
     ) -> AsyncIterator[str]:
-        recipe_ids = plan.recipe_ids if plan is not None else [recipe.recipe_id for recipe in safe_recipes]
-        if allowlist is not None:
-            recipe_ids = list(allowlist.require_subset(recipe_ids))
-        recipes_by_id = {recipe.recipe_id: recipe for recipe in safe_recipes}
-        official_recipes = [recipes_by_id[recipe_id].model_dump() for recipe_id in recipe_ids if recipe_id in recipes_by_id]
-
         recent_changes = []
         if memory is not None:
             recent_changes = [item.model_dump() for item in memory.recent]
         payload: Mapping[str, Any] = {
             "question": context.user_message,
-            "effective_profile": context.effective_profile,
+            "study_profile": context.study_profile,
             "relevant_recent_changes": recent_changes,
-            "evidence": [item.model_dump(exclude={"recipe"}) for item in evidence],
-            "nutrition": nutrition.model_dump() if nutrition else None,
-            "doctor_dietary_analysis": doctor.model_dump() if doctor else None,
-            "candidate_recipe_id_allowlist": sorted(allowlist.recipe_ids) if allowlist else [],
-            "official_recipes": official_recipes,
-            "plan": plan.model_dump() if plan else None,
+            "evidence": [item.model_dump() for item in evidence],
+            "study_plan": plan.model_dump() if plan else None,
+            "history": context.metadata.get("history", []),
         }
+        parts: list[ContentPart] = [
+            ContentPart(type="text", text=json.dumps(payload, ensure_ascii=False, default=str))
+        ]
+        # 附件图片直接交给多模态模型识别（如题目截图）
+        for attachment in context.attachments:
+            image_url = attachment.get("image_url")
+            if image_url:
+                parts.append(ContentPart(type="image_url", url=image_url))
         messages = [
             ChatMessage(
                 role="system",
                 content=(
-                    "你是膳食智能问答与表达核心。只能依据用户问题和给定 JSON 上下文回答。"
-                    "不得补造档案、近期变化、证据、营养值、菜名、食材或菜谱ID。"
-                    "涉及菜谱时只能引用 candidate_recipe_id_allowlist 中且 official_recipes 已提供的ID。"
-                    "安全硬约束不可放宽；上下文不足时明确说明并提出最少量确认问题。"
+                    "你是考研智能学习助手，负责知识点答疑、题目讲解与备考规划。"
+                    "只能依据用户问题和给定 JSON 上下文回答；不得编造知识库中不存在的知识点、"
+                    "题目答案或数据。引用资料时以《资料名》第X页标注来源。"
+                    "若证据不足：先诚实说明当前知识库未覆盖该问题，再给出一般性学习建议，"
+                    "或引导用户补充相应资料。"
+                    "题目讲解顺序：先给解题思路，再给答案与易错点。"
+                    "回答使用简洁的中文，必要时用分点或小标题组织。"
                 ),
             ),
-            ChatMessage(role="user", content=json.dumps(payload, ensure_ascii=False, default=str)),
+            ChatMessage(role="user", content=parts),
         ]
         async for token in self._client.stream_text(messages):
             yield token

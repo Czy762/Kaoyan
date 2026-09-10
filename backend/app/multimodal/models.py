@@ -20,7 +20,7 @@ class ContentPart(MultimodalModel):
 
 class ChatMessage(MultimodalModel):
     role: Literal["system", "user", "assistant"]
-    content: str  # 兼容 Python 3.9 的 Union 语法
+    content: str | list[ContentPart] = Field(default="", description="纯文本或文本/图片/音频内容块列表")
 
 
 class FoodImageAnalysis(MultimodalModel):

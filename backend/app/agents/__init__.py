@@ -5,17 +5,15 @@ from .models import (
     AgentContext,
     AgentName,
     AgentResult,
-    DoctorResult,
     Evidence,
     Intent,
-    NutritionResult,
-    PlanResult,
+    StudyPlanResult,
     TurnResult,
     TurnStatus,
 )
 from .orchestrator import AgentDependencyError, AgentOrchestrator, StaleAgentResultError
 from .router import IntentRouter, TaskGraph
-from .specialists import DoctorAgent, MemoryAgent, NutritionAgent, PlannerAgent, RetrievalAgent
+from .specialists import MemoryAgent, RetrievalAgent, StudyPlannerAgent
 
 __all__ = [
     "AgentContext",
@@ -24,18 +22,14 @@ __all__ = [
     "AgentOrchestrator",
     "AgentResult",
     "AnswerAgent",
-    "DoctorAgent",
-    "DoctorResult",
     "Evidence",
     "Intent",
     "IntentRouter",
     "MemoryAgent",
-    "NutritionAgent",
-    "NutritionResult",
-    "PlanResult",
-    "PlannerAgent",
     "RetrievalAgent",
     "StaleAgentResultError",
+    "StudyPlanResult",
+    "StudyPlannerAgent",
     "TaskGraph",
     "TurnResult",
     "TurnStatus",

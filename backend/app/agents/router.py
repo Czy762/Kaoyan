@@ -13,38 +13,46 @@ class TaskGraph:
 
 
 class IntentRouter:
+    """基于关键词的考研意图路由（规则可复算，论文中可解释）。"""
+
     _KEYWORDS: tuple[tuple[Intent, tuple[str, ...]], ...] = (
-        (Intent.MEDICAL_DIET_ANALYSIS, ("体检", "指标", "化验", "血糖", "血脂", "尿酸", "胆固醇")),
-        (Intent.MEAL_PLAN, ("计划", "菜单", "配餐", "一周", "三天", "30天", "多人餐", "宴席")),
-        (Intent.NUTRITION_ANALYSIS, ("营养", "热量", "蛋白质", "脂肪", "碳水", "摄入")),
-        (Intent.RECIPE_SEARCH, ("菜谱", "吃什么", "推荐菜", "换菜", "找菜")),
+        (
+            Intent.STUDY_PLAN,
+            ("复习计划", "学习计划", "备考计划", "计划表", "规划", "怎么安排", "基础阶段", "强化阶段", "冲刺阶段", "作息", "时间表"),
+        ),
+        (
+            Intent.EXERCISE_QA,
+            ("真题", "练习题", "习题", "刷题", "题目", "做题", "模拟题", "题型", "怎么解", "怎么做", "解析"),
+        ),
+        (
+            Intent.KNOWLEDGE_QA,
+            ("知识点", "考点", "概念", "定义", "公式", "定理", "原理", "法则", "是什么", "什么意思", "区别", "总结", "讲解", "答疑", "怎么理解"),
+        ),
     )
 
-    def classify(self, message: str, *, has_food_image_terms: bool = False) -> Intent:
-        if has_food_image_terms:
-            return Intent.FOOD_IMAGE_SEARCH
+    def classify(self, message: str) -> Intent:
         normalized = message.strip().lower()
         for intent, keywords in self._KEYWORDS:
             if any(keyword in normalized for keyword in keywords):
                 return intent
-        if any(keyword in normalized for keyword in ("我", "我的", "最近", "忌口", "过敏")):
+        if any(keyword in normalized for keyword in ("我", "我的", "错题", "薄弱", "进度", "记得", "记住", "目标", "报考")):
             return Intent.PERSONALIZED_QA
         return Intent.GENERAL_QA
 
     def graph_for(self, intent: Intent) -> TaskGraph:
-        graphs = {
+        graphs: dict[Intent, TaskGraph] = {
             Intent.GENERAL_QA: TaskGraph((), (AgentName.ANSWER,)),
-            Intent.PERSONALIZED_QA: TaskGraph((AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.ANSWER,)),
-            Intent.RECIPE_SEARCH: TaskGraph((AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.ANSWER,)),
-            Intent.FOOD_IMAGE_SEARCH: TaskGraph((AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.ANSWER,)),
-            Intent.NUTRITION_ANALYSIS: TaskGraph((AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.NUTRITION, AgentName.ANSWER)),
-            Intent.MEAL_PLAN: TaskGraph(
-                (AgentName.MEMORY, AgentName.RETRIEVAL),
-                (AgentName.NUTRITION, AgentName.PLANNER, AgentName.ANSWER),
+            Intent.PERSONALIZED_QA: TaskGraph(
+                (AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.ANSWER,)
             ),
-            Intent.MEDICAL_DIET_ANALYSIS: TaskGraph(
-                (AgentName.MEMORY, AgentName.RETRIEVAL),
-                (AgentName.DOCTOR, AgentName.ANSWER),
+            Intent.KNOWLEDGE_QA: TaskGraph(
+                (AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.ANSWER,)
+            ),
+            Intent.EXERCISE_QA: TaskGraph(
+                (AgentName.MEMORY, AgentName.RETRIEVAL), (AgentName.ANSWER,)
+            ),
+            Intent.STUDY_PLAN: TaskGraph(
+                (AgentName.MEMORY,), (AgentName.PLANNER, AgentName.ANSWER)
             ),
         }
         return graphs[intent]

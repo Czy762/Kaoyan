@@ -1,39 +1,18 @@
 """Injected asynchronous ports used by specialist agents."""
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import Protocol
 
-from ..safety.models import RecipeCandidate
-from .models import AgentContext, Evidence, NutritionResult, PlanResult
+from .models import AgentContext, Evidence, StudyPlanResult
 
 
 class RetrievalPort(Protocol):
-    async def retrieve(
-        self,
-        *,
-        query: str,
-        effective_profile: dict[str, Any],
-        limit: int,
-    ) -> list[Evidence]: ...
+    """知识库检索端口：把用户问题映射为知识库证据列表。"""
+
+    async def retrieve(self, *, query: str, limit: int) -> list[dict]: ...
 
 
-class NutritionPort(Protocol):
-    async def analyze(
-        self,
-        *,
-        effective_profile: dict[str, Any],
-        recipes: Sequence[RecipeCandidate],
-        participant_ids: Sequence[str],
-        precise: bool,
-    ) -> NutritionResult: ...
+class StudyPlannerPort(Protocol):
+    """学习计划生成端口。"""
 
-
-class PlannerPort(Protocol):
-    async def plan(
-        self,
-        *,
-        context: AgentContext,
-        recipes: Sequence[RecipeCandidate],
-        nutrition: NutritionResult | None,
-    ) -> PlanResult: ...
+    async def plan(self, *, context: AgentContext) -> StudyPlanResult: ...

@@ -44,7 +44,7 @@ def _data_url(mime: str, data: bytes) -> str:
 async def upload_image(
     request: Request,
     file: UploadFile = File(...),
-    kind: Literal["food", "medical_report"] = Form(...),
+    kind: Literal["food", "medical_report", "question"] = Form(...),
     profile_id: str = Form(...),
     current_user: dict = Depends(get_current_user),
 ):
@@ -68,7 +68,7 @@ async def upload_image(
         result = {}
         confirmations = []
         
-        if services.multimodal_analyzer is not None:
+        if services.multimodal_analyzer is not None and kind != "question":
             try:
                 if kind == "food":
                     analysis = await services.multimodal_analyzer.analyze_food_image(image_url)
@@ -98,7 +98,7 @@ async def upload_image(
         await mongo.uploads.insert_one({
             "id": upload_id, "owner_id": owner_id, "profile_id": profile_id, "kind": kind,
             "filename": Path(file.filename or "upload").name, "mime_type": file.content_type,
-            "size_bytes": len(data), "result": result, "confirmations": confirmations,
+            "size_bytes": len(data), "image_data_url": image_url, "result": result, "confirmations": confirmations,
             "created_at": utcnow(),
         })
         return {

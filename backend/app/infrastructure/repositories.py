@@ -168,4 +168,21 @@ async def create_services(settings, factories: ServiceFactories | Any | None = N
             services.memory_service = MemoryService(services.durable_memory, services.working_memory)
     except (ImportError, AttributeError) as exc:
         logger.warning("Memory runtime unavailable: %s", type(exc).__name__)
+    try:
+        # 多智能体编排器：知识库检索 + 学习记忆 + 计划生成 + 回答
+        if services.model_client is not None:
+            from app.agents.answer import AnswerAgent
+            from app.agents.orchestrator import AgentOrchestrator
+            from app.agents.specialists import MemoryAgent, RetrievalAgent, StudyPlannerAgent
+            from app.retrieval.knowledge_adapter import KnowledgeRetrievalAdapter
+            from app.services.study_planner import StudyPlanner
+            services.orchestrator = AgentOrchestrator(
+                answer=AnswerAgent(services.model_client),
+                memory=MemoryAgent(services.memory_service) if services.memory_service else None,
+                retrieval=RetrievalAgent(KnowledgeRetrievalAdapter(), limit=6),
+                planner=StudyPlannerAgent(StudyPlanner()),
+            )
+            logger.info("Agent orchestrator wired (kaoyan)")
+    except (ImportError, AttributeError) as exc:
+        logger.warning("Agent orchestrator unavailable: %s", type(exc).__name__)
     return services

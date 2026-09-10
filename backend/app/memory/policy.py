@@ -25,10 +25,10 @@ def recency_weight(observed_at: datetime, now: datetime | None = None) -> float:
 
 
 def priority_for(item: MemoryItem) -> MemoryPriority:
-    if item.kind == MemoryKind.SAFETY:
+    if item.kind == MemoryKind.STUDY_CONSTRAINT:
         return MemoryPriority.SAFETY
-    if item.kind == MemoryKind.MEDICAL and item.confirmation_status == ConfirmationStatus.CONFIRMED:
-        return MemoryPriority.CONFIRMED_MEDICAL
+    if item.kind == MemoryKind.GOAL and item.confirmation_status == ConfirmationStatus.CONFIRMED:
+        return MemoryPriority.CONFIRMED_GOAL
     if item.kind == MemoryKind.RECENT_CHANGE:
         return MemoryPriority.RECENT_CHANGE
     if item.kind == MemoryKind.CURRENT_TASK:
@@ -39,7 +39,7 @@ def priority_for(item: MemoryItem) -> MemoryPriority:
 def is_relevant(item: MemoryItem, topic_keys: Iterable[str]) -> bool:
     requested = {key.strip().lower() for key in topic_keys if key and key.strip()}
     if not requested:
-        return item.kind in {MemoryKind.SAFETY, MemoryKind.MEDICAL}
+        return item.kind in {MemoryKind.STUDY_CONSTRAINT, MemoryKind.GOAL}
     keys = {key.lower() for key in item.topic_keys}
     content = item.content.lower()
     return bool(keys & requested) or any(key in content for key in requested)

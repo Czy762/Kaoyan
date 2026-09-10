@@ -49,7 +49,7 @@ class MigrationConfig:
             sqlite_path=sqlite_path,
             json_paths=json_paths,
             mongodb_uri=os.getenv("MONGODB_URI", "mongodb://localhost:27017"),
-            mongodb_database=os.getenv("MONGODB_DATABASE", "shanshi"),
+            mongodb_database=os.getenv("MONGODB_DATABASE", "kaoyan"),
             mongo_connect_timeout_ms=int(os.getenv("MONGODB_CONNECT_TIMEOUT_MS", "5000")),
             mongo_server_selection_timeout_ms=int(
                 os.getenv("MONGODB_SERVER_SELECTION_TIMEOUT_MS", "5000")

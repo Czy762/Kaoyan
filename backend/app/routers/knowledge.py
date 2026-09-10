@@ -245,11 +245,15 @@ async def get_statistics(
 async def get_categories(
     _user: dict = Depends(get_current_user),
 ):
-    """获取所有分类。"""
+    """获取所有分类：预设考研科目 + 已入库文档的分类。"""
     try:
         service = get_knowledge_service()
-        categories = await service._db.knowledge_documents.distinct("category") if service._db is not None else []
-        return {"categories": sorted(categories)}
+        preset = list(settings.KNOWLEDGE_CATEGORIES)
+        existing: list[str] = []
+        if service._db is not None:
+            existing = await service._db.knowledge_documents.distinct("category")
+        merged = list(dict.fromkeys(preset + sorted(existing)))
+        return {"categories": merged}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"获取分类失败: {e}")
 

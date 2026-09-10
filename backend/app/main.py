@@ -111,7 +111,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     version="2.0.0",
-    description="ZX-2026-0301 个性化膳食规划 Agent 后端服务",
+    description="基于 RAG 与多智能体的考研学习助手后端服务",
     lifespan=lifespan,
 )
 

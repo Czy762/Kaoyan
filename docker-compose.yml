@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # MongoDB 数据库（带副本集）
   mongodb:
@@ -9,7 +7,7 @@ services:
     ports:
       - "27017:27017"
     environment:
-      MONGO_INITDB_DATABASE: shanshi
+      MONGO_INITDB_DATABASE: kaoyan
     volumes:
       - mongodb_data:/data/db
     command: --replSet rs0 --bind_ip_all --noauth
@@ -137,8 +135,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - MONGODB_URI=mongodb://mongodb:27017/shanshi
-      - MONGODB_DATABASE=shanshi
+      - MONGODB_URI=mongodb://mongodb:27017/kaoyan
+      - MONGODB_DATABASE=kaoyan
       - REDIS_URL=redis://redis:6379/0
       - MILVUS_URI=http://milvus-standalone:19530
       - SECRET_KEY=shanshi-2026-rag-diet-secret-abc123456
@@ -162,6 +160,8 @@ services:
     volumes:
       - backend_data:/data
       - ./backend/app:/app  # 热更新：挂载本地代码（移除:ro）
+      - ./scripts:/app/scripts  # 考研数据导入脚本
+      - ./data:/data/kaoyan  # 考研资料库（data/kaoyan/<科目>/）
       - uploads_data:/data/uploads  # 上传文件持久化卷
     command: ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port 8000 --reload"]  # 添加--reload
     depends_on:

@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 class Settings(BaseSettings):
-    APP_NAME: str = "ZX-2026-0301 个性化膳食规划系统"
+    APP_NAME: str = "考研智学助手"
     DEBUG: bool = False
 
     SECRET_KEY: str = os.getenv("SECRET_KEY", "zx-2026-secret-change-me")
@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     SQLITE_PATH: str = os.getenv("SQLITE_PATH", "/app/data/diet.db")
 
     MONGODB_URI: str = os.getenv("MONGODB_URI", "mongodb://mongodb:27017")
-    MONGODB_DATABASE: str = os.getenv("MONGODB_DATABASE", "shanshi")
+    MONGODB_DATABASE: str = os.getenv("MONGODB_DATABASE", "kaoyan")
     MONGODB_CONNECT_TIMEOUT_MS: int = int(os.getenv("MONGODB_CONNECT_TIMEOUT_MS", "5000"))
     MONGODB_SERVER_SELECTION_TIMEOUT_MS: int = int(
         os.getenv("MONGODB_SERVER_SELECTION_TIMEOUT_MS", "5000")
@@ -68,7 +68,10 @@ class Settings(BaseSettings):
     CACHE_TTL_SECONDS: int = int(os.getenv("CACHE_TTL_SECONDS", "3600"))
     WORKING_MEMORY_TTL_SECONDS: int = int(os.getenv("WORKING_MEMORY_TTL_SECONDS", "86400"))
     IDEMPOTENCY_TTL_SECONDS: int = int(os.getenv("IDEMPOTENCY_TTL_SECONDS", "86400"))
-    REDIS_KEY_PREFIX: str = os.getenv("REDIS_KEY_PREFIX", "shanshi")
+    REDIS_KEY_PREFIX: str = os.getenv("REDIS_KEY_PREFIX", "kaoyan")
+
+    # 考研知识库预设分类（管理后台/前端下拉选择用）
+    KNOWLEDGE_CATEGORIES: List[str] = ["政治", "英语", "数学", "专业课"]
 
     FAISS_INDEX_PATH: str = os.getenv("FAISS_INDEX_PATH", "/app/data/faiss_index")
     EMBED_MODEL_NAME: str = os.getenv("EMBED_MODEL_NAME", "nomic-ai/nomic-embed-text-v1.5")
@@ -89,7 +92,7 @@ class Settings(BaseSettings):
     ASR_MODEL: str = os.getenv("ASR_MODEL", "")
     MODEL_TIMEOUT_SECONDS: float = float(os.getenv("MODEL_TIMEOUT_SECONDS", "60"))
     UPLOAD_MAX_BYTES: int = int(os.getenv("UPLOAD_MAX_BYTES", str(100 * 1024 * 1024)))  # 100MB
-    UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", os.path.join(os.path.expanduser("~"), ".shanshi-uploads"))
+    UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", os.path.join(os.path.expanduser("~"), ".kaoyan-uploads"))
     MEDICAL_CONFIDENCE_THRESHOLD: float = float(os.getenv("MEDICAL_CONFIDENCE_THRESHOLD", "0.85"))
     AGENT_NODE_TIMEOUT_SECONDS: float = float(os.getenv("AGENT_NODE_TIMEOUT_SECONDS", "15"))
 

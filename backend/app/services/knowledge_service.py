@@ -46,7 +46,7 @@ class KnowledgeService:
                 from app.core.mongo_db import _mongo_client
                 if _mongo_client is not None:
                     import os
-                    db_name = os.getenv("MONGODB_DATABASE", "shanshi")
+                    db_name = os.getenv("MONGODB_DATABASE", "kaoyan")
                     self._db = _mongo_client[db_name]
             except Exception as e:
                 logger.warning(f"获取MongoDB数据库失败: {e}")

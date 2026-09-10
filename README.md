@@ -1,4 +1,23 @@
-# RAG-ShanShi 个性化膳食规划系统
+# RAG-Kaoyan 考研学习助手（毕设改造中）
+
+> 由 RAG-ShanShi 个性化膳食规划系统改造而来，技术架构整体复用：
+> FastAPI + Vue 3 + MongoDB + Milvus + 多智能体 RAG。
+> 当前进度：**阶段 1（数据层）** 已完成。
+
+## 考研数据导入（阶段 1）
+
+把你的考研资料放进 `data/kaoyan/<科目>/`（支持 PDF / Word / TXT / Markdown），然后在 backend 容器内执行：
+
+```powershell
+docker compose exec backend python /app/scripts/ingest_kaoyan_knowledge.py
+```
+
+- 科目目录名会自动归一化为知识库分类：`考研政治/思修` → 政治，`考研英语` → 英语，`考研数学/高数/线代/概率` → 数学，`408/计算机` → 专业课，其它目录名直接作为分类
+- 文档写入 MongoDB（knowledge_documents），向量写入 Milvus（knowledge_embeddings），重复执行同文件自动跳过
+- 也可以直接在管理后台「知识库」页面上传，上传时可指定科目分类
+- 本地运行：`KAOYAN_DATA_DIR=<你的资料目录> python scripts/ingest_kaoyan_knowledge.py`
+
+## 系统简介
 
 基于 RAG（检索增强生成）的 AI 膳食规划系统，支持图片识别、对话交互和个性化饮食方案生成。
 

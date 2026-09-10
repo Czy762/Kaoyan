@@ -1,36 +1,41 @@
-"""卫健委营养指南 PDF 知识库入库脚本（简化版）"""
+"""列出考研知识库数据目录（data/kaoyan/）下的资料文件。"""
 import json
 import sys
 from pathlib import Path
 
-# 添加项目路径
-sys.path.insert(0, str(Path(__file__).parent.parent / "RAG-ShanShi-starter（re）" / "backend"))
+# 兼容容器与本地：backend/app 加入 sys.path
+_APP_DIR = Path(__file__).resolve().parent.parent / "backend" / "app"
+for _p in ("/app", str(_APP_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
-from app.services.knowledge_ingestor import GUIDE_DIR
+from services.knowledge_ingestor import GUIDE_DIR  # noqa: E402
 
 def main():
-    """扫描并显示 PDF 文件"""
+    """扫描并显示资料文件"""
     if not GUIDE_DIR.exists():
-        print(f"❌ 指南目录不存在: {GUIDE_DIR}")
+        print(f"❌ 数据目录不存在: {GUIDE_DIR}")
         return 1
-    
-    pdf_files = sorted(GUIDE_DIR.rglob("*.pdf"))
-    if not pdf_files:
-        print(f"❌ 指南目录中未找到 PDF 文件: {GUIDE_DIR}")
+
+    files = sorted(GUIDE_DIR.rglob("*"))
+    supported = {".pdf", ".docx", ".doc", ".txt", ".md", ".markdown"}
+    matched = [f for f in files if f.suffix.lower() in supported]
+    if not matched:
+        print(f"❌ 目录中未找到资料文件: {GUIDE_DIR}")
         return 1
-    
-    print(f"📚 发现 {len(pdf_files)} 个 PDF 文件：")
-    for f in pdf_files:
+
+    print(f"📚 发现 {len(matched)} 个资料文件：")
+    for f in matched:
         print(f"  - {f.name}")
-    
+
     # 保存文件列表到 JSON
     output_file = Path(__file__).parent.parent / "knowledge_files.json"
-    files_list = [str(f.relative_to(GUIDE_DIR.parent)) for f in pdf_files]
+    files_list = [str(f.relative_to(GUIDE_DIR.parent)) for f in matched]
     with open(output_file, "w", encoding="utf-8") as f:
         json.dump(files_list, f, ensure_ascii=False, indent=2)
-    
+
     print(f"\n✅ 文件列表已保存到: {output_file}")
-    print(f"\n下一步：在 Docker 容器中执行入库脚本")
+    print(f"\n下一步：执行 python scripts/ingest_kaoyan_knowledge.py 批量入库")
     return 0
 
 if __name__ == "__main__":

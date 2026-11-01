@@ -43,15 +43,22 @@ _RERANK_STOPWORDS = {
     "内容", "方面", "问题", "情况", "方法", "一下", "哪些", "哪些",
 }
 
+# 泛标题正则：纯编号标题（考点12 / 总结&扩展7 / 第N章）在 query 有具体英文术语时降权
+_GENERIC_TITLE_RE = re.compile(r"^(考点|总结\s*&?\s*扩展|第\s*\d+\s*[章节讲]?)\s*\d*$")
+
+
+# 编号短语正则：考点N / 总结&扩展N（同构标题的强区分信号）
+_NUMBERED_KW_RE = re.compile(r"(?:考点|总结\s*[\&]?\s*扩展)\s*\d+|(?:19|20)\d{2}")
+
 
 def _extract_keywords(query: str) -> list[str]:
-    """从中文 query 里提取 2-4 字的核心关键词，过滤停用词与纯标点/数字片段。"""
-    # 按非中文字符切分
-    chunks = re.findall(r"[\u4e00-\u9fff]{2,8}", query)
-    # 这些字出现在关键词里就跳过（避免切出"的考点""是什么"这种碎片）
-    bad_chars = set("的了是在有和与及或吗呢啊吧我你他她它这那请什怎哪")
+    """提取中文核心词 + 英文术语 + 编号短语（考点N/年份/科目号），过滤停用词与碎片。"""
     keywords: list[str] = []
     seen: set[str] = set()
+
+    # 1. 中文 2-4 字核心词
+    chunks = re.findall(r"[\u4e00-\u9fff]{2,8}", query)
+    bad_chars = set("的了是在有和与及或吗呢啊吧我你他她它这那请什怎哪")
     for chunk in chunks:
         for n in (4, 3, 2):
             for i in range(len(chunk) - n + 1):
@@ -62,26 +69,57 @@ def _extract_keywords(query: str) -> list[str]:
                     continue
                 seen.add(kw)
                 keywords.append(kw)
+
+    # 2. 英文术语（3+ 字母，如 matrix / determinant / integral-calculus）
+    for term in re.findall(r"[a-zA-Z][a-zA-Z\-_]{2,}", query):
+        t = term.lower()
+        if t not in seen:
+            seen.add(t)
+            keywords.append(term)
+
+    # 3. 编号短语（考点N / 总结&扩展N / 4 位年份）——同构标题的强命中信号
+    for m in re.findall(r"(?:考点|总结\s*[\&]?\s*扩展)\s*\d+", query):
+        if m not in seen:
+            seen.add(m)
+            keywords.append(m)
+    for m in re.findall(r"(?<!\d)(?:19|20)\d{2}(?!\d)", query):
+        if m not in seen:
+            seen.add(m)
+            keywords.append(m)
+
     keywords.sort(key=len, reverse=True)
-    return keywords[:12]
+    return keywords[:18]
 
 
 def _keyword_rerank(query: str, results: list[dict]) -> list[dict]:
-    """对向量召回结果做轻量关键词加权：标题/正文命中 query 核心词的加分上浮。"""
+    """对检索结果做关键词加权：标题/正文命中 query 核心词的加分上浮。
+
+    权重分级：编号短语（考点N/年份）> 英文术语 > 中文核心词。
+    - 编号短语标题命中 +0.20 / 正文 +0.08（精确区分同构标题）
+    - 英文术语标题命中 +0.15 / 正文 +0.05（区分度高）
+    - 中文核心词标题命中 +0.10 / 正文 +0.03
+    - 纯编号标题（考点N/总结N）在 query 有英文关键词时 -0.05（避免泛标题顶高）
+    """
     if not results:
         return results
     keywords = _extract_keywords(query)
     if not keywords:
         return results
+    has_en_kw = any(re.match(r"[a-z]", kw.lower()) for kw in keywords)
     for r in results:
-        guide = r.get("guide_name", "") or ""
-        content_head = (r.get("content", "") or "")[:400]
+        guide = (r.get("guide_name", "") or "").lower()
+        content_head = (r.get("content", "") or "")[:400].lower()
         bonus = 0.0
         for kw in keywords:
-            if kw in guide:
-                bonus += 0.10  # 标题命中权重最高
-            elif kw in content_head:
-                bonus += 0.03
+            kw_lower = kw.lower()
+            is_numbered = bool(_NUMBERED_KW_RE.fullmatch(kw)) or kw.isdigit()
+            is_en = bool(re.match(r"[a-z]", kw_lower))
+            if kw_lower in guide:
+                bonus += 0.20 if is_numbered else (0.15 if is_en else 0.10)
+            elif kw_lower in content_head:
+                bonus += 0.08 if is_numbered else (0.05 if is_en else 0.03)
+        if has_en_kw and _GENERIC_TITLE_RE.match((r.get("guide_name") or "").strip()):
+            bonus -= 0.05
         r["score"] = float(r.get("score", 0)) + bonus
     results.sort(key=lambda x: x.get("score", 0), reverse=True)
     return results

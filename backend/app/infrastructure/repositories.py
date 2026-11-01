@@ -164,6 +164,7 @@ async def create_services(settings, factories: ServiceFactories | Any | None = N
                 retrieval=RetrievalAgent(KnowledgeRetrievalAdapter(), limit=6),
                 planner=StudyPlannerAgent(StudyPlanner()),
                 exam_point=ExamPointAgent(services.model_client),
+                off_topic_client=services.model_client,
             )
             logger.info("Agent orchestrator wired (kaoyan)")
     except (ImportError, AttributeError) as exc:

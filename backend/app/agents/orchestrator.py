@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,6 +32,9 @@ class StaleAgentResultError(RuntimeError):
     pass
 
 
+logger = logging.getLogger(__name__)
+
+
 @dataclass(slots=True)
 class _PreparedTurn:
     context: AgentContext
@@ -47,10 +51,20 @@ class _PreparedTurn:
 class AgentOrchestrator:
     """按意图图执行所选节点，并保证轮次隔离（防止跨轮串用结果）。"""
 
-    # 离题/无关问题的学长式婉拒话术（不查库、不出引用、不编造），按轮次轮换
+    # 离题/无关问题的学长式婉拒：优先由 LLM 流式生成针对性回复（就着用户那句无关的话反应），
+    # 下面 2 条作为 LLM 未注入 / 调用失败时的兜底话术，保证离线也可用、不会挂。
     _OFF_TOPIC_REPLIES: tuple[str, ...] = (
         "同学，这个我不太在行哈——我这边是考研助手，主要帮你搞政治、英语、数学、专业课的知识点、真题和备考规划。你这个问题要是换个和考研相关的，比如哪科薄弱、真题怎么啃、时间怎么排，我都能陪你唠。要不咱先从你的备考情况说起？",
         "哈哈这个超出我的主场了。我擅长的是考研这块儿：给你讲知识点、拆解真题、梳理考点、排复习计划都行。你要是备考上有啥头疼的（哪科没底、时间不够、心态崩了），尽管问，我帮你想办法。",
+    )
+    _OFF_TOPIC_SYSTEM_PROMPT = (
+        "你是考研智能学习助手里的一位学长，主要帮考研学生搞政治、英语、数学、专业课的知识点讲解、"
+        "真题拆解、考点梳理和备考规划。用户现在问了一个和考研无关的问题。请自然、亲切地婉拒：\n"
+        "1. 先就着他问的这个话题轻快回应一句（不敷衍、不指责），点明这不是你擅长/负责的领域；\n"
+        "2. 简短说明你的主场是考研，能帮他做什么；\n"
+        "3. 顺势把他引回考研备考（可以反问一句他的备考情况），语气像学长聊天，口语化。\n"
+        "不要编造、不要给出该无关问题的实质答案、不要提知识库或引用、不要出现免责声明式的生硬套话。"
+        "全程 60~100 字左右，只输出一段自然的话。"
     )
     _off_topic_counter = 0
 
@@ -64,6 +78,7 @@ class AgentOrchestrator:
         exam_point: ExamPointAgent | None = None,
         router: IntentRouter | None = None,
         node_timeout_seconds: float = 15.0,
+        off_topic_client: Any | None = None,
     ) -> None:
         self._answer = answer
         self._memory = memory
@@ -72,6 +87,7 @@ class AgentOrchestrator:
         self._exam_point = exam_point
         self._router = router or IntentRouter()
         self._timeout = node_timeout_seconds
+        self._off_topic_client = off_topic_client
         # 最近一轮的检索证据 / 告警 / 意图（供上层组装引用与指标），与检索器 last_diagnostics 同模式
         self.last_evidence: list[Evidence] = []
         self.last_warnings: list[str] = []
@@ -84,12 +100,41 @@ class AgentOrchestrator:
         cls._off_topic_counter += 1
         return cls._OFF_TOPIC_REPLIES[idx]
 
+    async def _stream_off_topic_reply(self, context: AgentContext) -> AsyncIterator[str]:
+        """离题问题：优先用 LLM 流式生成针对性学长式婉拒（就着用户那句无关的话反应，不像固定两句那么死板）；
+        LLM 未注入 / 调用失败 / 空响应时，回落到硬编码兜底话术，保证任何情况下对话都不挂。"""
+        client = self._off_topic_client
+        if client is None:
+            for ch in self._next_off_topic_reply():
+                yield ch
+            return
+        try:
+            from ..multimodal.models import ChatMessage
+
+            messages = [
+                ChatMessage(role="system", content=self._OFF_TOPIC_SYSTEM_PROMPT),
+                ChatMessage(role="user", content=context.user_message or "（该提问与考研无关）"),
+            ]
+            buf: list[str] = []
+            async for token in client.stream_text(messages, temperature=0.7):
+                buf.append(token)
+            text = "".join(buf).strip()
+            if not text:
+                text = self._next_off_topic_reply()
+            # 逐字符 yield：走 SSE token 事件，前端打字机光标照常工作
+            for ch in text:
+                yield ch
+        except Exception as exc:
+            logger.warning("离题婉拒 LLM 生成失败，回落兜底话术: %s", exc)
+            for ch in self._next_off_topic_reply():
+                yield ch
+
     async def run(self, context: AgentContext) -> TurnResult:
         prepared = await self._prepare(context)
         if prepared.intent == Intent.OFF_TOPIC:
-            reply = self._next_off_topic_reply()
             self.last_evidence = []
             self.last_intent = Intent.OFF_TOPIC
+            reply = "".join([tok async for tok in self._stream_off_topic_reply(context)])
             return self._turn_result(prepared, reply)
         if prepared.status == TurnStatus.NEEDS_CONFIRMATION:
             return self._turn_result(prepared, prepared.clarification or "请先补充必要信息。")
@@ -116,10 +161,9 @@ class AgentOrchestrator:
         self.last_warnings = list(dict.fromkeys(prepared.warnings))
         self.last_intent = prepared.intent
         if prepared.intent == Intent.OFF_TOPIC:
-            # 离题：不查库、不出引用，直接给学长式婉拒（分条输出模拟流式）
-            reply = self._next_off_topic_reply()
-            for piece in reply:
-                yield piece
+            # 离题：不查库、不出引用。用 LLM 流式生成针对性学长式婉拒（失败自动回落硬编码兜底）
+            async for token in self._stream_off_topic_reply(context):
+                yield token
             return
         if prepared.status == TurnStatus.NEEDS_CONFIRMATION:
             yield prepared.clarification or "请先补充必要信息。"

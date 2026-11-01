@@ -86,7 +86,7 @@
         <el-button size="small" text @click="loadPlans">刷新</el-button>
       </div>
       <div v-if="plansLoading" class="list-loading"><el-skeleton :rows="3" animated /></div>
-      <el-empty v-else-if="savedPlans.length === 0" description="还没有保存的计划，先在上方生成一份吧" />
+      <EmptyState v-else-if="savedPlans.length === 0" title="还没有保存的计划" sub="在上方选好目标院校、阶段和每日时长，点「生成计划」就有了" />
 
       <article v-for="plan in savedPlans" :key="plan.id" class="plan-item">
         <div class="plan-item-head">

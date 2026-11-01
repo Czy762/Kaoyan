@@ -58,7 +58,9 @@
         </div>
 
         <div v-loading="loading" class="list-wrap">
-          <el-empty v-if="!loading && filteredItems.length === 0" description="还没有题目，上传一题开始吧" />
+          <EmptyState v-if="!loading && filteredItems.length === 0" title="题目本还是空的" sub="上传或录入几道题目，答错的会自动进这里复习">
+            <el-button type="primary" plain @click="tab = 'upload'">去录入第一道题</el-button>
+          </EmptyState>
           <article v-for="item in filteredItems" :key="item.id" class="item-card" :class="item.status">
             <div class="item-top">
               <el-tag size="small" effect="plain" :type="subjectTagType(item.subject)">{{ item.subject }}</el-tag>
@@ -268,6 +270,10 @@
             <h3>{{ practiceMode === 'mine' ? '练我的题' : practiceSubject }} · 共 {{ practiceQuestions.length }} 题</h3>
             <el-button size="small" text @click="resetPractice">重新抽题</el-button>
           </div>
+          <div class="practice-progress" aria-label="答题进度">
+            <el-progress :percentage="Math.round(practiceAnsweredCount / Math.max(1, practiceTotal) * 100)" :show-text="false" :stroke-width="8" />
+            <span class="practice-progress-label">已答 {{ practiceAnsweredCount }} / {{ practiceTotal }}</span>
+          </div>
           <article v-for="(q, index) in practiceQuestions" :key="q.id || q.question_id" class="question-card">
             <div class="q-head">
               <span class="q-no">{{ index + 1 }}</span>
@@ -304,8 +310,22 @@
         <!-- 判分结果 -->
         <section v-else-if="practiceGraded" class="practice-result">
           <div class="score-box" :class="scoreClass">
-            <div class="score-num">{{ practiceScore }}<small>分</small></div>
-            <p>答对 {{ practiceCorrect }} / {{ practiceTotal }} 题</p>
+            <div class="score-ring">
+              <svg viewBox="0 0 100 100" class="score-ring-svg" aria-hidden="true">
+                <circle class="score-ring-bg" cx="50" cy="50" :r="ring.r" />
+                <circle
+                  class="score-ring-fg" cx="50" cy="50" :r="ring.r"
+                  :stroke-dasharray="ring.c" :stroke-dashoffset="ring.offset"
+                />
+                <text class="score-ring-num" x="50" y="50" text-anchor="middle" dominant-baseline="central">
+                  {{ practiceScore }}<tspan class="score-ring-unit">分</tspan>
+                </text>
+              </svg>
+            </div>
+            <p class="score-detail">答对 {{ practiceCorrect }} / {{ practiceTotal }} 题</p>
+            <p v-if="topErrorPoints.length" class="score-advice">
+              本次错点集中在 <b>{{ topErrorPoints.join('、') }}</b>，建议优先复习
+            </p>
             <div class="score-actions">
               <el-button size="small" @click="resetPractice">再练一组</el-button>
               <el-button size="small" plain @click="tab = 'list'; reloadList()">去题目本看看</el-button>
@@ -639,6 +659,23 @@ const scoreClass = computed(() => {
   return 'score-bad'
 })
 
+// 本次练习错误集中在哪些知识点（从错题的 knowledge_points 统计，取前 2）
+const topErrorPoints = computed(() => {
+  const wrong = practiceResults.value.filter(r => r.correct === false && r.knowledge_points?.length)
+  if (!wrong.length) return []
+  const freq = {}
+  wrong.forEach(r => (r.knowledge_points || []).forEach(p => { freq[p] = (freq[p] || 0) + 1 }))
+  return Object.entries(freq).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([name]) => name)
+})
+
+// 环形进度几何：周长与偏移量（stroke-dasharray 动画用）
+const ring = computed(() => {
+  const r = 42
+  const c = 2 * Math.PI * r
+  const pct = Math.min(100, Math.round(practiceScore.value))
+  return { r, c, offset: c * (1 - pct / 100) }
+})
+
 async function startPractice() {
   starting.value = true
   try {
@@ -834,8 +871,17 @@ onMounted(reloadList)
 .setup-row { display: flex; align-items: center; gap: 14px; margin-bottom: var(--space-4); color: var(--color-text-regular); font-size: 14px; }
 .setup-tip { margin: 0 0 var(--space-4); color: var(--color-text-muted); font-size: 13px; }
 
-.practice-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); }
+.practice-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
 .practice-head h3 { margin: 0; color: var(--color-text-primary); font-size: 18px; }
+.practice-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: var(--space-4);
+}
+.practice-progress :deep(.el-progress) { flex: 1; }
+.practice-progress :deep(.el-progress-bar__inner) { background: linear-gradient(90deg, var(--color-primary), #D4A24C); }
+.practice-progress-label { flex: 0 0 auto; font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
 .question-card, .result-card { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-md); margin-bottom: var(--space-4); background: #fff; }
 .q-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .q-no { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--color-primary); color: #fff; font-size: 13px; font-weight: 600; }
@@ -851,13 +897,29 @@ onMounted(reloadList)
 .q-analysis { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.8; }
 .q-analysis :deep(.katex) { font-size: 1em; }
 .score-box { text-align: center; padding: var(--space-6); margin-bottom: var(--space-5); border-radius: var(--radius-lg); background: var(--color-primary-50); }
-.score-num { font-size: 44px; font-weight: 700; color: var(--color-primary); }
-.score-num small { font-size: 16px; }
-.score-box p { margin: 6px 0 12px; color: var(--color-text-secondary); }
+.score-ring { position: relative; width: 108px; height: 108px; margin: 0 auto 12px; }
+.score-ring-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.score-ring-bg { fill: none; stroke: var(--color-primary-100); stroke-width: 8; }
+.score-ring-fg {
+  fill: none; stroke: var(--color-primary); stroke-width: 8; stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s var(--ease-standard, ease);
+}
+.score-ring-num { fill: var(--color-primary); font-size: 30px; font-weight: 700; }
+.score-ring-unit { font-size: 13px; font-weight: 600; fill: var(--color-text-secondary); }
+.score-detail { margin: 0 0 6px; color: var(--color-text-secondary); font-size: 13px; }
+.score-advice {
+  margin: 0 0 14px; padding: 8px 12px; display: inline-block;
+  background: var(--color-surface); border: 1px solid var(--color-primary-200); border-radius: var(--radius-sm);
+  color: var(--color-text-regular); font-size: 13px; line-height: 1.6;
+}
+.score-advice b { color: var(--color-primary-700); }
 .score-actions { display: flex; justify-content: center; gap: 10px; }
-.score-good .score-num { color: #2e8b57; }
-.score-mid .score-num { color: #b7791f; }
-.score-bad .score-num { color: var(--color-danger, #c0392b); }
+.score-good .score-ring-fg { stroke: #2e8b57; }
+.score-good .score-ring-num { fill: #2e8b57; }
+.score-mid .score-ring-fg { stroke: #b7791f; }
+.score-mid .score-ring-num { fill: #b7791f; }
+.score-bad .score-ring-fg { stroke: var(--color-danger, #c0392b); }
+.score-bad .score-ring-num { fill: var(--color-danger, #c0392b); }
 
 /* 分析弹窗 */
 .analyze-body { min-height: 120px; }

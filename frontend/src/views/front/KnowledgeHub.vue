@@ -86,10 +86,10 @@
     </div>
 
     <!-- 空状态 -->
-    <el-empty v-if="!loading && filteredGuides.length === 0" description="知识库暂无资料">
-      <p class="empty-hint">资料上传后即可浏览与问答（PDF / Word / TXT / MD）</p>
+    <EmptyState v-if="!loading && filteredGuides.length === 0" title="知识库暂无资料" sub="上传讲义、真题或笔记（PDF / Word / TXT / MD），助手就能基于你的资料答疑">
       <el-button v-if="isAdmin" type="primary" plain @click="router.push('/admin/knowledge-hub')">去上传资料</el-button>
-    </el-empty>
+      <el-button v-else type="primary" plain @click="router.push('/front/chat')">去问答大厅提问</el-button>
+    </EmptyState>
 
     <!-- 加载更多 -->
     <div v-if="hasMore && filteredGuides.length > 0" class="load-more">

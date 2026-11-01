@@ -101,7 +101,9 @@
           <p class="memory-intro">对话中说「记住…」的内容会先进入待确认；确认后助手回答时才会使用。</p>
 
           <div v-if="memoryLoading" class="memory-loading"><el-skeleton :rows="2" animated /></div>
-          <el-empty v-else-if="memories.length === 0" description="暂无记忆，去问答大厅告诉助手你的备考情况吧" :image-size="56" />
+          <EmptyState v-else-if="memories.length === 0" compact title="还没有助手记忆" sub="在问答大厅告诉助手你的目标院校、薄弱科目，它会记住">
+            <el-button type="primary" plain size="small" @click="router.push('/front/chat')">去问答大厅</el-button>
+          </EmptyState>
 
           <div v-else class="memory-list">
             <article v-for="m in memories" :key="m.memory_id">

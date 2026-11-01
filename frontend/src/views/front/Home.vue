@@ -74,6 +74,32 @@
       </div>
     </section>
 
+    <!-- 备考数据条：倒计时 + 知识库/错题/进度 -->
+    <section class="stat-strip" aria-label="备考关键数据">
+      <button class="stat-card stat-card--countdown" @click="router.push('/front/study-plan')">
+        <span class="stat-card-label">距考研还有</span>
+        <span class="stat-card-value countdown">
+          {{ countdown.days }}<small>天</small>
+        </span>
+        <span class="stat-card-sub">{{ countdown.targetLabel }}</span>
+      </button>
+      <button class="stat-card" @click="router.push('/front/knowledge')">
+        <span class="stat-card-label">知识库资料</span>
+        <span class="stat-card-value">{{ kbStats ? kbStats.total : '—' }}<small>篇</small></span>
+        <span class="stat-card-sub">已入库可问答</span>
+      </button>
+      <button class="stat-card" @click="router.push('/front/exercise')">
+        <span class="stat-card-label">待复习错题</span>
+        <span class="stat-card-value stat-value--warn">{{ reviewCount }}<small>道</small></span>
+        <span class="stat-card-sub">未掌握 + 复习中</span>
+      </button>
+      <button class="stat-card" @click="router.push('/front/study-plan')">
+        <span class="stat-card-label">备考进度</span>
+        <span class="stat-card-value">{{ latestPlan ? latestPlan.progress : 0 }}<small>%</small></span>
+        <span class="stat-card-sub">{{ latestPlan ? latestPlan.title : '尚未制定计划' }}</span>
+      </button>
+    </section>
+
     <section class="planning-section" aria-labelledby="planning-title">
       <div class="section-header">
         <div>
@@ -140,11 +166,23 @@ import {
 } from '@element-plus/icons-vue'
 import studyPlanApi from '@/api/studyPlan'
 import wrongBookApi from '@/api/wrongBook'
+import { knowledgeApi } from '@/api/knowledge'
 
 const router = useRouter()
 
 const latestPlan = ref(null)
 const reviewCount = ref(0)
+const kbStats = ref(null)
+
+// 备考倒计时：按全国统考惯例取当年/次年的 12 月下旬（12-26）为默认目标日；
+// 若用户在学习计划里设置了 exam_date 则优先用它（当前计划结构暂未暴露该字段，预留）
+const countdown = computed(() => {
+  const now = new Date()
+  let target = new Date(now.getFullYear(), 11, 26) // 12 月 26 日
+  if (target < now) target = new Date(now.getFullYear() + 1, 11, 26)
+  const days = Math.max(0, Math.ceil((target - now) / 86400000))
+  return { days, targetLabel: `目标日 ${target.getFullYear()}-12-26` }
+})
 
 const phaseStats = computed(() => {
   const tasks = latestPlan.value?.tasks || []
@@ -178,6 +216,12 @@ onMounted(async () => {
     reviewCount.value = (reviewing.total || 0) + (unmastered.total || 0)
   } catch {
     reviewCount.value = 0
+  }
+  // 知识库资料总数 -> 数据条
+  try {
+    kbStats.value = await knowledgeApi.getStatistics()
+  } catch {
+    kbStats.value = null
   }
 })
 
@@ -313,6 +357,67 @@ const features = [
 .today-plan p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.55; }
 
 .planning-section, .recent-section { margin-top: var(--space-8); }
+
+/* 备考数据条：倒计时 + 知识库 + 错题 + 进度 */
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard),
+    transform var(--motion-fast) var(--ease-standard);
+}
+.stat-card:hover,
+.stat-card:focus-visible {
+  border-color: var(--color-primary-200);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
+  outline: none;
+}
+.stat-card--countdown {
+  background: linear-gradient(135deg, var(--color-primary-50), var(--color-surface-soft));
+  border-color: var(--color-primary-200);
+}
+.stat-card-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  letter-spacing: 0.02em;
+}
+.stat-card-value {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.stat-card-value small { font-size: 14px; font-weight: 600; color: var(--color-text-secondary); margin-left: 3px; }
+.stat-card-value.countdown { color: var(--color-primary-700); }
+.stat-card-value.stat-value--warn { color: #b7791f; }
+.stat-card-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
 .section-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-4); }
 .section-header h2 { margin: 0; color: var(--color-text-primary); font-size: 22px; }
 .section-header p { margin: 5px 0 0; color: var(--color-text-secondary); font-size: 14px; }
@@ -345,6 +450,9 @@ const features = [
   .agent-hero { grid-template-columns: 1fr; }
   .agent-lead h1 { max-width: 22ch; }
 }
+@media (max-width: 900px) {
+  .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 640px) {
   .home-page { padding: 0 0 var(--space-6); }
   .agent-hero { padding: var(--space-5); border-radius: var(--radius-md); }
@@ -352,6 +460,8 @@ const features = [
   .agent-actions .el-button { width: 100%; margin-left: 0; }
   .feature-grid { grid-template-columns: 1fr; }
   .feature-card { grid-template-columns: 44px minmax(0, 1fr) 24px; padding: var(--space-4); }
+  .stat-strip { grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+  .stat-card-value { font-size: 26px; }
   .recent-section { padding: var(--space-4); border-radius: var(--radius-md); }
 }
 </style>

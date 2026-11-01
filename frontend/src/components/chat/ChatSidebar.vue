@@ -32,7 +32,9 @@
           </el-button>
         </div>
       </div>
-      <el-empty v-else description="暂无历史会话" :image-size="56" />
+      <EmptyState v-else compact title="还没有会话" sub="问一个考研相关的问题，开始答疑吧">
+        <el-button type="primary" plain size="small" @click="emit('new-chat')">新建对话</el-button>
+      </EmptyState>
     </section>
 
     <section class="panel-card profile-panel">

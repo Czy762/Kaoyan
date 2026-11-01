@@ -60,14 +60,7 @@
       >
         <!-- 封面色块 + 图标（按科目的白色线性 SVG，配半透明圆环底） -->
         <div class="guide-cover" :class="coverClass(guide.category)">
-          <span class="cover-icon" aria-hidden="true">
-            <svg viewBox="0 0 48 48" width="34" height="34" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M9 13c4-2 8-2 11 0v22c-3-2-7-2-11 0V13Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
-              <path d="M39 13c-4-2-8-2-11 0v22c3-2 7-2 11 0V13Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
-              <line x1="24" y1="12" x2="24" y2="36" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.85"/>
-              <path d="M13 19h5M13 24h5M30 19h5M30 24h5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
-            </svg>
-          </span>
+          <span class="cover-icon" aria-hidden="true" v-html="coverIconSvg(guide.category)"></span>
         </div>
 
         <div class="guide-body">
@@ -283,6 +276,30 @@ const coverClass = (cat) => {
   }
   return cls[cat] || 'cover-general'
 }
+
+// 封面图标：按科目区分（白色线性 SVG，配半透明圆环底），通用科目用书本
+const SVG_OPEN = `<svg viewBox="0 0 48 48" width="34" height="34" fill="none" xmlns="http://www.w3.org/2000/svg">`
+const SVG_CLOSE = `</svg>`
+const BOOK_LINES = `
+  <path d="M9 13c4-2 8-2 11 0v22c-3-2-7-2-11 0V13Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M39 13c-4-2-8-2-11 0v22c3-2 7-2 11 0V13Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+  <line x1="24" y1="12" x2="24" y2="36" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.85"/>
+  <path d="M13 19h5M13 24h5M30 19h5M30 24h5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>`
+
+const COVER_ICONS = {
+  // 政治：旗帜（红旗 + 旗杆 + 底座）
+  '政治': `${SVG_OPEN}<line x1="15" y1="9" x2="15" y2="39" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M15 12h21l-5.5 5.5L36 23H15z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M11 39h8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>${SVG_CLOSE}`,
+  // 英语：字母 A（横杠 + 尖顶）
+  '英语': `${SVG_OPEN}<path d="M14 34L24 12l10 22" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><line x1="18.5" y1="27" x2="29.5" y2="27" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>${SVG_CLOSE}`,
+  // 数学：Σ（西格玛求和）
+  '数学': `${SVG_OPEN}<path d="M31 14H17l14 10-14 10h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>${SVG_CLOSE}`,
+  // 专业课：芯片（IC 方块 + 引脚）
+  '专业课': `${SVG_OPEN}<rect x="14" y="14" width="20" height="20" rx="3" stroke="#fff" stroke-width="2.4"/><path d="M20 20h8v8h-8z" stroke="#fff" stroke-width="2" opacity="0.9"/><path d="M18 14V9M24 14V9M30 14V9M18 39v-5M24 39v-5M30 39v-5M14 18H9M14 24H9M14 30H9M39 18h-5M39 24h-5M39 30h-5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.8"/>${SVG_CLOSE}`,
+  // 通用 / 默认：翻开的书
+  'general': `${SVG_OPEN}${BOOK_LINES}${SVG_CLOSE}`,
+}
+
+const coverIconSvg = (cat) => COVER_ICONS[cat] || COVER_ICONS['general']
 
 const getCategoryType = (cat) => {
   const types = {

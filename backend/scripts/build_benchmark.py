@@ -22,12 +22,14 @@ import httpx
 BASE = "http://localhost:8001"
 OUT = Path(__file__).resolve().parent.parent / "tests" / "phase3" / "retrieval_benchmark.json"
 
-# 分层配额（科目 -> 目标抽样数；不足则取全部）
+# 分层配额（科目 -> 目标抽样数；不足则取全部）。
+# 四科均衡：每科各抽 20 篇（各 40 条 query），避免政治 689 篇压倒整体指标，
+# 让「检索正确率」反映各科均衡能力而非单一强势科目。
 DEFAULT_PER_CAT = {
-    "政治": 40,
-    "数学": 15,
-    "英语": 5,
-    "专业课": 5,
+    "政治": 20,
+    "数学": 20,
+    "英语": 20,
+    "专业课": 20,
 }
 
 

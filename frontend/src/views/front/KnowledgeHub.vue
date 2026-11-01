@@ -58,9 +58,16 @@
         class="guide-card"
         @click="openGuide(guide)"
       >
-        <!-- 封面色块 + 图标 -->
+        <!-- 封面色块 + 图标（按科目的白色线性 SVG，配半透明圆环底） -->
         <div class="guide-cover" :class="coverClass(guide.category)">
-          <span class="cover-icon">{{ getCategoryIcon(guide.category) }}</span>
+          <span class="cover-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="34" height="34" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M9 13c4-2 8-2 11 0v22c-3-2-7-2-11 0V13Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M39 13c-4-2-8-2-11 0v22c3-2 7-2 11 0V13Z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+              <line x1="24" y1="12" x2="24" y2="36" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.85"/>
+              <path d="M13 19h5M13 24h5M30 19h5M30 24h5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+            </svg>
+          </span>
         </div>
 
         <div class="guide-body">
@@ -505,7 +512,17 @@ onUnmounted(() => {
     justify-content: center;
     position: relative;
 
-    .cover-icon { font-size: 40px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.18)); }
+    .cover-icon {
+      width: 52px;
+      height: 52px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(1px);
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.18));
+    }
   }
 
   .cover-general       { background: linear-gradient(135deg, #D4A24C, #B98F4A); }

@@ -1,57 +1,32 @@
 <template>
   <div class="chat-hall">
     <aside class="chat-sidebar" aria-label="会话与备考信息">
-      <section v-loading="historyLoading" class="panel-card history-panel">
-        <header class="panel-header">
-          <span class="panel-title"><el-icon><ChatDotRound /></el-icon>历史会话</span>
-          <el-button type="primary" plain @click="newChat">
-            <el-icon><Plus /></el-icon>新会话
-          </el-button>
-        </header>
-        <el-alert v-if="historyError" class="side-alert" type="warning" :closable="false" show-icon title="历史会话暂时无法加载" />
-        <div v-if="historyItems.length" class="session-list">
-          <div
-            v-for="item in historyItems"
-            :key="item.id"
-            class="session-item"
-            :class="{ active: currentSession === item.id }"
-            @click="selectSession(item.id)"
-            role="button"
-            tabindex="0"
-          >
-            <div class="session-main">
-              <span class="session-title">{{ item.title || '未命名会话' }}</span>
-              <span class="session-time">{{ formatSessionTime(item.updated_at || item.created_at) }}</span>
-            </div>
-            <el-button
-              class="delete-btn"
-              size="small"
-              text
-              @click.stop="deleteSession(item.id)"
-            >
-              <el-icon><Delete /></el-icon>
-            </el-button>
-          </div>
-        </div>
-        <el-empty v-else description="暂无历史会话" :image-size="56" />
-      </section>
-
-      <section class="panel-card profile-panel">
-        <header class="panel-header">
-          <span class="panel-title"><el-icon><User /></el-icon>备考信息</span>
-        </header>
-        <div class="profile-body">
-          <p class="empty-copy">告诉助手你的目标院校、专业与薄弱科目，回答会更贴合你的情况（例如：「记住我要考 408，线代是弱项」）。</p>
-          <p class="profile-source">助手会从对话中沉淀备考记忆，用于后续个性化回答。</p>
-        </div>
-      </section>
+      <ChatSidebar
+        :history-items="historyItems"
+        :current-session="currentSession"
+        :history-loading="historyLoading"
+        :history-error="historyError"
+        :profile-info="profileInfo"
+        :profile-loading="profileLoading"
+        @new-chat="newChat"
+        @select="selectSession"
+        @delete="deleteSession"
+      />
     </aside>
 
     <section class="panel-card chat-main" aria-label="AI 考研问答">
       <header class="chat-header">
-        <div>
-          <h1>AI 考研助手</h1>
-          <p>基于你的知识库资料回答，引用《资料名》页码可溯源</p>
+        <div class="chat-header-left">
+          <el-button class="mobile-menu-btn" aria-label="打开会话列表" @click="mobileSidebarVisible = true">
+            <el-icon><Menu /></el-icon>
+          </el-button>
+          <div class="chat-title-wrap">
+            <span class="header-seal" aria-hidden="true">研</span>
+            <div>
+              <h1>AI 考研助手</h1>
+              <p>基于你的知识库资料回答，引用可溯源</p>
+            </div>
+          </div>
         </div>
         <el-button :disabled="!messages.length" @click="clearChat">
           <el-icon><Delete /></el-icon>清空当前会话
@@ -60,7 +35,10 @@
 
       <div ref="chatContainer" class="chat-body" aria-live="polite">
         <div v-if="!messages.length" class="welcome-state">
-          <el-icon class="welcome-icon"><Reading /></el-icon>
+          <span class="welcome-seal" aria-hidden="true">金榜题名</span>
+          <div class="welcome-icon-wrap" aria-hidden="true">
+            <span class="welcome-icon">研</span>
+          </div>
           <h2>从一个具体问题开始</h2>
           <p>可以问知识点、讲解题目、生成备考计划，或上传题目图片直接识别。</p>
           <div class="suggestion-list">
@@ -69,12 +47,14 @@
         </div>
 
         <article v-for="message in messages" :key="message.id" class="message-row" :class="message.role">
-          <div class="message-avatar" aria-hidden="true">
-            <el-icon v-if="message.role === 'assistant'"><Service /></el-icon>
-            <span v-else>我</span>
+          <div class="message-avatar" :class="message.role" aria-hidden="true">
+            <span v-if="message.role === 'assistant'" class="ai-seal">研</span>
+            <span v-else class="me-seal">我</span>
           </div>
           <div class="message-bubble" :class="{ warning: message.warning }">
             <p v-html="formatMessageWithCitations(message.content)"></p>
+            <!-- 考点梳理：考点卡片 + 关联图谱 -->
+            <ExamPointView v-if="message.exam_point" :data="message.exam_point" />
             <ul v-if="message.attachments?.length" class="attachment-summary">
               <li v-for="attachment in message.attachments" :key="attachment.id || attachment.name">
                 题目图片：{{ attachment.name }}
@@ -109,7 +89,7 @@
         </article>
 
         <div v-if="isStreaming" class="agent-status" role="status">
-          <el-icon class="is-loading"><Loading /></el-icon>
+          <span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span>{{ streamStage || '正在处理你的需求' }}</span>
           <el-button text type="danger" @click="chatStore.cancelStream">停止</el-button>
         </div>
@@ -141,9 +121,35 @@
             题目图片：{{ item.name }}
           </el-tag>
         </div>
+        <div v-if="linkedDoc" class="linked-doc-bar">
+          <span class="linked-doc-icon">📎</span>
+          <span class="linked-doc-name" :title="linkedDoc.guide_name">{{ linkedDoc.guide_name }}</span>
+          <el-tag size="small" type="warning" effect="plain">回答将优先检索该资料</el-tag>
+          <el-icon class="linked-doc-close" title="移除关联" @click="clearLinkedDoc"><Close /></el-icon>
+        </div>
         <p class="composer-hint">Ctrl + Enter 发送。语音转写必须确认后才会填入输入框。</p>
       </footer>
     </section>
+
+    <!-- 移动端：会话与备考信息抽屉 -->
+    <el-drawer
+      v-model="mobileSidebarVisible"
+      direction="ltr"
+      size="min(86vw, 340px)"
+      title="会话与备考信息"
+    >
+      <ChatSidebar
+        :history-items="historyItems"
+        :current-session="currentSession"
+        :history-loading="historyLoading"
+        :history-error="historyError"
+        :profile-info="profileInfo"
+        :profile-loading="profileLoading"
+        @new-chat="newChat(); mobileSidebarVisible = false"
+        @select="onSelectFromDrawer"
+        @delete="deleteSession"
+      />
+    </el-drawer>
 
     <!-- 文件预览弹窗 -->
     <el-dialog
@@ -157,20 +163,21 @@
       <div v-loading="previewLoading" class="preview-body">
         <el-alert v-if="previewError" type="error" :title="previewError" :closable="false" show-icon />
         <template v-else-if="previewData">
-          <!-- PDF: iframe 直接渲染 -->
+          <!-- PDF: iframe 直接渲染（隐藏浏览器查看器工具栏/缩略图）；带 token 供受限文档（真题）管理员预览 -->
           <iframe
             v-if="previewData.preview_strategy === 'iframe'"
-            :src="previewData.file_url"
+            :src="previewUrlWithToken(previewData.file_url)"
             class="preview-iframe"
             frameborder="0"
           />
           <!-- TXT/MD: 服务返回 content，前端转码渲染 -->
           <pre v-else-if="previewData.preview_strategy === 'text'" class="preview-text">{{ previewData.content || previewData.preview_content || '无文本内容' }}</pre>
-          <!-- Word/Excel: 下载提示 -->
+          <!-- Word/Excel: 仅管理员可下载 -->
           <div v-else class="preview-download">
             <el-icon><Download /></el-icon>
             <p>该文件类型不支持在线预览</p>
-            <el-button type="primary" tag="a" :href="previewDownloadUrl()" download>下载文件</el-button>
+            <el-button v-if="isAdmin" type="primary" tag="a" :href="previewDownloadUrl()" download>下载文件</el-button>
+            <p v-else class="no-download-tip">普通用户暂无下载权限</p>
           </div>
         </template>
       </div>
@@ -182,23 +189,38 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ChatDotRound, Delete, Download, Loading, Plus, Promotion, Reading, Service, User } from '@element-plus/icons-vue'
+import { Close, Delete, Download, Menu, Promotion } from '@element-plus/icons-vue'
 import chatApi from '@/api/chat'
 import { knowledgeApi } from '@/api/knowledge'
+import profileApi from '@/api/profile'
 import AttachmentTray from '@/components/chat/AttachmentTray.vue'
+import ChatSidebar from '@/components/chat/ChatSidebar.vue'
 import VoiceRecorder from '@/components/chat/VoiceRecorder.vue'
+import ExamPointView from '@/components/chat/ExamPointView.vue'
 import { useChatStore } from '@/pinia/chatStore'
+import { useUserStore } from '@/pinia/userStore'
+import { formatContentWithMath } from '@/utils/format'
 
 const router = useRouter()
 const route = useRoute()
 
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.userInfo?.role === 'admin')
+
 const chatStore = useChatStore()
+// 从知识库"去问答大厅提问"跳转带入的文档上下文（本轮提问检索限定在该文档内）
+const linkedDoc = ref(null)
+const clearLinkedDoc = () => { linkedDoc.value = null }
 const profileId = ref('')
+const profileInfo = ref(null)
+const profileLoading = ref(false)
+const profileLoadError = ref(false)
 const userInput = ref('')
 const chatContainer = ref(null)
 const pendingAttachments = ref([])
 const historyLoading = ref(false)
 const historyError = ref(false)
+const mobileSidebarVisible = ref(false)
 const previewLoading = ref(false)
 const previewVisible = ref(false)
 const previewData = ref(null)
@@ -239,9 +261,26 @@ function newChat() {
   userInput.value = ''
 }
 
-function clearChat() {
+async function onSelectFromDrawer(id) {
+  await selectSession(id)
+  mobileSidebarVisible.value = false
+}
+
+async function clearChat() {
+  const sid = chatStore.currentSession
+  if (!sid) return
+  try {
+    await chatApi.clearConversationMessages(sid)
+  } catch (err) {
+    // 404：会话仅存在于本地缓存（后端无此会话），允许照常清空本地
+    if (err.response?.status !== 404) {
+      ElMessage.error('清空失败，请稍后重试')
+      return
+    }
+  }
   chatStore.clearMessages()
   pendingAttachments.value = []
+  ElMessage.success('已清空当前会话')
 }
 
 async function deleteSession(sessionId) {
@@ -250,35 +289,42 @@ async function deleteSession(sessionId) {
   } catch { return }
   try {
     await chatApi.deleteConversation(sessionId)
-    chatStore.removeSessionLocal(sessionId)
-    if (currentSession.value === sessionId) newChat()
-    ElMessage.success('已删除')
   } catch (err) {
-    ElMessage.error(`删除失败：${err.message || '服务异常'}`)
+    // 仅当后端确认"不存在"（会话纯属本地缓存）时才照常清理本地；
+    // 其余错误（网络/服务端）视为删除失败，保留本地，避免刷新后会话"复活"
+    if (err.response?.status !== 404) {
+      ElMessage.error('删除失败，请稍后重试')
+      return
+    }
   }
+  chatStore.removeSessionLocal(sessionId)
+  if (currentSession.value === sessionId) newChat()
+  ElMessage.success('已删除')
 }
 
 function quickInput(text) {
   userInput.value = text
 }
 
-// 格式化消息内容，支持HTML
+// 格式化消息内容：LaTeX 公式用 KaTeX 渲染，其余文本安全转义
 function formatMessageWithCitations(content) {
-  if (!content) return ''
-  // 转义HTML特殊字符，但保留换行
-  return content
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/\n/g, '<br>')
+  return formatContentWithMath(content)
 }
 
-// 打开知识库预览弹窗（调用 file-preview 返回预览策略）
-// 点击溯源标签：优先新窗口打开 PDF 并定位到对应页；无文件地址时回退弹窗预览
+// 点击溯源标签：新窗口打开参考文件。
+// md/txt 附上引用片段参数，服务端渲染页面自动定位到对应行并高亮；PDF 带 #page 定位到引用页。
+// 普通用户不允许下载文件，所有预览由服务端渲染完成。
 function openCitation(cite) {
   if (!cite) return
   if (cite.file_url) {
-    window.open(cite.file_url, '_blank')
+    const [base, hash] = cite.file_url.split('#')
+    const params = new URLSearchParams()
+    if (cite.snippet) params.set('snippet', cite.snippet.slice(0, 400))
+    // 携带 token：/uploads 对受限文档（真题）仅放行管理员，普通用户访问仍 404
+    if (userStore.token) params.set('token', userStore.token)
+    const qs = params.toString()
+    const url = base + (qs ? '?' + qs : '') + (hash ? '#' + hash : '')
+    window.open(url, '_blank')
     return
   }
   openKnowledgeDocument(cite.document_id)
@@ -311,6 +357,16 @@ function previewDownloadUrl() {
   return previewData.value?.document_id
     ? knowledgeApi.getDownloadUrl(previewData.value.document_id)
     : ''
+}
+
+// iframe 预览 URL：追加 token 查询参数（受限文档仅管理员可预览，普通用户访问仍 404）
+function previewUrlWithToken(url) {
+  if (!url) return url
+  const [base, hash] = url.split('#')
+  const params = new URLSearchParams()
+  if (userStore.token) params.set('token', userStore.token)
+  const qs = params.toString()
+  return base + (qs ? '?' + qs : '') + (hash ? '#' + hash : '')
 }
 
 function useTranscript(text) {
@@ -357,9 +413,11 @@ async function sendMessage() {
   await scrollToBottom()
 
   try {
+    let pendingExamPoint = null
     await chatApi.streamTurn(conversationId, {
       message: content,
       profile_ids: profileIds,
+      knowledge_document_id: linkedDoc.value?.document_id || '',
       attachments: attachments.map(item => ({ id: item.id, kind: item.kind, confirmations: item.confirmations || [] }))
     }, {
       signal: controller.signal,
@@ -368,7 +426,9 @@ async function sendMessage() {
         if (type === 'token') chatStore.appendAssistantToken(eventText(payload))
         if (type === 'clarification') chatStore.addMessage({ role: 'assistant', content: eventText(payload) })
         if (type === 'warning') chatStore.addMessage({ role: 'assistant', content: eventText(payload), warning: true })
-        if (type === 'completed') chatStore.finishAssistant(payload || {})
+        if (type === 'memory_candidate') ElMessage.success('已记住这条备考信息，可在「个人中心 → 助手记忆」中确认')
+        if (type === 'exam_point') pendingExamPoint = payload.exam_point
+        if (type === 'completed') chatStore.finishAssistant({ ...(payload || {}), exam_point: pendingExamPoint })
         if (type === 'error') throw new Error(eventText(payload) || '对话处理失败')
         scrollToBottom()
       }
@@ -391,9 +451,33 @@ watch(profileId, (value) => {
 }, { immediate: true })
 
 onMounted(async () => {
+  // 加载当前用户的备考档案（默认档案懒创建），把 profile_id 带进会话
+  profileLoading.value = true
+  try {
+    const res = await profileApi.list()
+    const profiles = res.items || []
+    const defaultProfile = profiles.find(p => p.is_default) || profiles[0]
+    if (defaultProfile) {
+      profileId.value = defaultProfile.id
+      profileInfo.value = defaultProfile
+    }
+  } catch {
+    profileLoadError.value = true
+  } finally {
+    profileLoading.value = false
+  }
+
   // 支持从其它页面带预填问题进入（如学习计划/错题本的快捷提问）
   if (route.query.prompt && !userInput.value) {
     userInput.value = String(route.query.prompt)
+  }
+  // 从知识库"去问答大厅提问"跳入：附带当前文档作为检索上下文
+  if (route.query.doc) {
+    linkedDoc.value = {
+      document_id: String(route.query.doc),
+      guide_name: String(route.query.guide || '知识库文档'),
+    }
+    ElMessage.success(`已关联知识库文件「${linkedDoc.value.guide_name}」，提问将优先检索该资料`)
   }
   historyLoading.value = true
   const historyResult = await chatStore.loadHistory()
@@ -402,6 +486,9 @@ onMounted(async () => {
   if (!chatStore.currentSession) {
     const first = historyItems.value[0]
     first ? await selectSession(first.id) : newChat()
+  } else {
+    // 用后端最新数据覆盖本地缓存（旧缓存可能含已下架/真题引用，避免"无文件地址"/404）
+    await chatStore.loadSession(chatStore.currentSession)
   }
 })
 
@@ -419,46 +506,192 @@ onBeforeUnmount(() => chatStore.cancelStream())
 
 .chat-sidebar { display: flex; flex-direction: column; gap: 18px; }
 .panel-card { background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); overflow: hidden; }
-.panel-header { min-height: 64px; padding: 10px 16px; border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.panel-title { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-primary); font-weight: 650; }
-.session-list { padding: 8px; max-height: 430px; overflow: auto; }
-.session-item { width: 100%; min-height: 56px; padding: 9px 11px; display: flex; align-items: center; gap: 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-regular); cursor: pointer; text-align: left; }
-.session-item:hover, .session-item:focus-visible { background: var(--color-primary-50); }
-.session-item.active { background: var(--color-primary-100); color: var(--color-primary-700); }
-.session-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.delete-btn { opacity: 0; transition: opacity .15s; padding: 4px; margin-left: auto; }
-.session-item:hover .delete-btn, .session-item.active .delete-btn { opacity: 1; }
-.session-title { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.session-time { font-size: 12px; color: var(--color-text-secondary); }
-.profile-body { padding: 16px; }
 .field-label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; color: var(--color-text-regular); }
-.side-alert { margin: 10px; width: auto; }
-.empty-copy { color: var(--color-text-secondary); line-height: 1.6; margin: 14px 0 0; }
-.profile-source { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 12px; line-height: 1.55; }
 .chat-main { min-height: calc(100vh - 128px); display: grid; grid-template-rows: auto minmax(340px, 1fr) auto auto; height: calc(100vh - 128px); }
-.chat-body { padding: 24px; overflow-y: auto; overflow-x: hidden; background: #f8fcf9; flex: 1; min-height: 0; }
+.chat-body {
+  padding: 24px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background:
+    radial-gradient(600px 300px at 85% -5%, rgba(212, 162, 76, 0.10), transparent 60%),
+    radial-gradient(700px 360px at 8% 108%, rgba(194, 59, 46, 0.07), transparent 60%),
+    linear-gradient(180deg, #FCF8F3 0%, #FBF4EE 100%);
+  flex: 1;
+  min-height: 0;
+}
 .chat-header { min-height: 76px; padding: 14px 22px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--color-border); background: linear-gradient(135deg, var(--color-primary-50), #fff); }
+.chat-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mobile-menu-btn { display: none; }
+.chat-title-wrap { display: flex; align-items: center; gap: 12px; }
+.header-seal {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #C23B2E, #A22E23);
+  color: #fff;
+  font-family: 'STKaiti', 'KaiTi', serif;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(194, 59, 46, 0.25);
+}
 .chat-header h1 { font-size: 19px; margin: 0 0 3px; color: var(--color-text-primary); }
 .chat-header p { margin: 0; color: var(--color-text-secondary); }
-.welcome-icon { font-size: 48px; color: var(--color-primary); margin-bottom: 14px; }
-.welcome-state h2 { margin: 0 0 8px; color: var(--color-text-primary); }
-.welcome-state p { color: var(--color-text-secondary); margin: 0; }
+.welcome-state {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+}
+.welcome-icon-wrap {
+  width: 84px;
+  height: 84px;
+  margin-bottom: 18px;
+  border-radius: 26px;
+  background: linear-gradient(135deg, #D64B3A, #A22E23);
+  box-shadow: 0 14px 34px rgba(194, 59, 46, 0.28);
+  display: grid;
+  place-items: center;
+  transform: rotate(-6deg);
+}
+.welcome-icon {
+  font-family: 'STKaiti', 'KaiTi', serif;
+  font-size: 40px;
+  color: #fff;
+}
+.welcome-seal {
+  position: absolute;
+  top: 6%;
+  right: 5%;
+  padding: 6px 10px;
+  border: 2px double rgba(194, 59, 46, 0.8);
+  border-radius: 8px;
+  color: var(--color-primary-700);
+  background: rgba(255, 255, 255, 0.6);
+  font-family: 'STKaiti', 'KaiTi', serif;
+  font-size: 13px;
+  letter-spacing: 3px;
+  transform: rotate(6deg);
+  box-shadow: var(--shadow-sm);
+}
+.welcome-state h2 { margin: 0 0 8px; color: var(--color-text-primary); font-size: 22px; }
+.welcome-state p { color: var(--color-text-secondary); margin: 0; max-width: 46ch; }
 .suggestion-list { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.suggestion-list button { min-height: 44px; padding: 8px 15px; border: 1px solid var(--color-primary-200); border-radius: var(--radius-pill); background: #fff; color: var(--color-primary-700); cursor: pointer; }
+.suggestion-list button {
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 1px solid var(--color-primary-200);
+  border-radius: var(--radius-pill);
+  background: #fff;
+  color: var(--color-primary-700);
+  cursor: pointer;
+  font-size: 14px;
+  transition: transform var(--motion-fast) var(--ease-standard), box-shadow var(--motion-base) var(--ease-standard), border-color var(--motion-base) var(--ease-standard);
+}
+.suggestion-list button:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 6px 16px rgba(194, 59, 46, 0.16);
+  transform: translateY(-2px);
+}
 .message-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 18px; }
 .message-row.user { flex-direction: row-reverse; }
-.message-avatar { width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%; display: grid; place-items: center; background: var(--color-primary); color: #fff; font-weight: 700; }
-.message-row.assistant .message-avatar { background: var(--color-primary-100); color: var(--color-primary-700); }
-.message-bubble { max-width: min(78%, 720px); padding: 12px 15px; border-radius: 6px 16px 16px 16px; background: #fff; border: 1px solid var(--color-border); color: var(--color-text-primary); box-shadow: var(--shadow-sm); }
-.message-row.user .message-bubble { background: var(--color-primary); color: #fff; border: 0; border-radius: 16px 6px 16px 16px; }
+.message-avatar {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+.message-avatar.assistant {
+  background: linear-gradient(135deg, #C23B2E, #A22E23);
+  border-radius: 12px 12px 12px 4px;
+}
+.message-avatar.user {
+  background: linear-gradient(135deg, #D4A24C, #C23B2E);
+  border-radius: 12px 12px 4px 12px;
+}
+.ai-seal, .me-seal {
+  font-family: 'STKaiti', 'KaiTi', serif;
+  font-size: 17px;
+  letter-spacing: 1px;
+}
+.message-bubble {
+  position: relative;
+  max-width: min(78%, 720px);
+  padding: 13px 17px;
+  border-radius: 4px 18px 18px 18px;
+  background: #fff;
+  border: 1px solid #F2E3D8;
+  color: var(--color-text-primary);
+  box-shadow: 0 3px 14px rgba(59, 47, 40, 0.05);
+  animation: msg-in 0.28s var(--ease-standard);
+}
+.message-row.assistant .message-bubble::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 16px;
+  bottom: 16px;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #D4A24C, #C23B2E);
+}
+.message-row.user .message-bubble {
+  background: linear-gradient(135deg, #D64B3A, #A22E23);
+  color: #fff;
+  border: 0;
+  border-radius: 18px 4px 18px 18px;
+  box-shadow: 0 6px 18px rgba(194, 59, 46, 0.22);
+}
+.message-row.user .message-bubble::before { display: none; }
+.message-bubble p strong { color: var(--color-primary-700); }
+.message-row.user .message-bubble p strong { color: #FFE9D2; }
+.message-bubble p code {
+  background: #F7EDE6;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 13px;
+  color: #A22E23;
+}
+.message-row.user .message-bubble p code { background: rgba(255, 255, 255, 0.16); color: #FFF3EA; }
+@keyframes msg-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .message-bubble.warning { border-color: #f0b429; background: #fffaf0; }
 .message-bubble p { margin: 0; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
 .attachment-summary { margin: 10px 0 0; padding-left: 18px; font-size: 13px; }
-.agent-status { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
+.agent-status { display: flex; align-items: center; gap: 10px; color: var(--color-text-secondary); padding: 4px 0; }
+.typing-dots { display: inline-flex; gap: 4px; }
+.typing-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  animation: typing 1.2s infinite ease-in-out;
+}
+.typing-dots i:nth-child(2) { animation-delay: 0.15s; }
+.typing-dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes typing {
+  0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
 .chat-footer { padding: 16px 22px 18px; border-top: 1px solid var(--color-border); background: #fff; flex-shrink: 0; }
 .composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; }
 .media-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pending-attachments { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; color: var(--color-text-secondary); font-size: 12px; }
+.linked-doc-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; background: var(--color-surface-soft); border: 1px dashed var(--color-border); border-radius: 8px; font-size: 13px; color: var(--color-text-primary); }
+.linked-doc-icon { flex: 0 0 auto; }
+.linked-doc-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.linked-doc-close { flex: 0 0 auto; cursor: pointer; color: var(--color-text-tertiary); }
+.linked-doc-close:hover { color: var(--color-danger); }
 .composer-hint { margin: 9px 0 0; color: var(--color-text-muted); font-size: 12px; }
 
 /* 预览弹窗样式 */
@@ -466,6 +699,7 @@ onBeforeUnmount(() => chatStore.cancelStream())
 .preview-iframe { width: 100%; height: 70vh; border: 0; }
 .preview-text { white-space: pre-wrap; word-break: break-word; max-height: 70vh; overflow: auto; padding: 12px; background: #f7f9fb; border-radius: 4px; font-family: inherit; }
 .preview-download { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 30vh; color: var(--color-text-secondary); }
+.preview-download .no-download-tip { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
 
 /* 溯源标注样式 */
 .citations-box {
@@ -511,12 +745,12 @@ onBeforeUnmount(() => chatStore.cancelStream())
 
 @media (max-width: 900px) {
   .chat-hall { grid-template-columns: 1fr; }
-  .chat-sidebar { display: grid; grid-template-columns: 1fr 1fr; }
+  .chat-sidebar { display: none; }
+  .mobile-menu-btn { display: inline-flex; }
   .chat-main { min-height: 720px; }
 }
 
 @media (max-width: 640px) {
-  .chat-sidebar { grid-template-columns: 1fr; }
   .chat-header, .composer-actions { align-items: stretch; flex-direction: column; }
   .message-bubble { max-width: 88%; }
   .media-actions { display: grid; grid-template-columns: 1fr; }

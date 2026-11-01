@@ -173,6 +173,7 @@ class KnowledgeIngestor:
     async def ingest_file(
         self, file_path: str | Path, category: str = "general",
         display_name: str | None = None, sub_category: str = "",
+        file_hash: str = "",
     ) -> dict:
         """导入单个文件到知识库。display_name：用户原始文件名（去扩展名），避免使用 uuid 重命名后的编号。"""
         path = Path(file_path)
@@ -185,11 +186,35 @@ class KnowledgeIngestor:
         if not content:
             raise ValueError(f"文件内容为空: {path.name}")
 
+        # 图片 OCR：把 PDF 内嵌图片中的文字识别后并入正文（仅新导入/重新导入的文档生效，失败不影响入库）
+        if parsed.get("images"):
+            ocr_texts = await self._ocr_images(parsed["images"])
+            if ocr_texts:
+                content = f"{content}\n\n【文档图片识别文字】\n" + "\n\n".join(ocr_texts)
+                logger.info(f"图片识别并入正文: {len(ocr_texts)} 条")
+
         # 生成文档ID
         document_id = f"doc-{uuid.uuid4().hex[:8]}"
 
         # 指南名称：优先用户原始文件名；无则回退磁盘文件 stem
         guide_name = (display_name or path.stem).strip()
+
+        # 复制源文件到上传目录（供 /uploads 静态预览与下载），source_file 用哈希存储名；
+        # 复制失败时回退原始文件名（该场景 /uploads 不可访问，但入库不受影响）
+        source_file = path.name
+        try:
+            # 注意：用绝对导入（脚本模式以 services.document_parser 加载时，两层相对导入会越界）
+            from app.core.config import settings
+            upload_dir = Path(settings.UPLOAD_DIR) / "knowledge"
+            upload_dir.mkdir(parents=True, exist_ok=True)
+            stored_name = f"{(file_hash or uuid.uuid4().hex)[:8]}{path.suffix.lower()}"
+            dest = upload_dir / stored_name
+            if not dest.exists():
+                import shutil
+                shutil.copy2(path, dest)
+            source_file = stored_name
+        except Exception as exc:
+            logger.warning("复制源文件到上传目录失败(%s)，回退原始文件名: %s", exc, path.name)
 
         # 创建文档（包含图片信息）
         doc_data = {
@@ -197,11 +222,12 @@ class KnowledgeIngestor:
             "guide_name": guide_name,
             "category": category,
             "sub_category": sub_category,
+            "file_hash": file_hash,
             "content": content,
             "page": 0,
             "enabled": True,
             "tags": [],
-            "source_file": path.name,
+            "source_file": source_file,
             "file_path": str(path),
             "image_count": parsed.get("image_count", 0),
             "images": parsed.get("images", []),
@@ -227,9 +253,53 @@ class KnowledgeIngestor:
             "guide_name": guide_name,
             "category": category,
             "content_length": len(content),
-            "source_file": path.name,
+            "source_file": source_file,
             "image_count": parsed.get("image_count", 0),
         }
+
+    async def _ocr_images(self, images: list[dict]) -> list[str]:
+        """用多模态模型识别 PDF 图片文字（DashScope 原生接口，图片 base64 直传）。失败静默跳过。"""
+        from app.core.config import settings
+
+        base = settings.MULTIMODAL_API_BASE or ""
+        if "dashscope" not in base or not settings.MULTIMODAL_API_KEY or not settings.MULTIMODAL_MODEL:
+            return []
+        import httpx
+
+        root = base.split("/compatible-mode")[0].rstrip("/")
+        results: list[str] = []
+        for img in images:
+            try:
+                fmt = (img.get("format") or "png").lower()
+                data = img.get("data", "")
+                if not data:
+                    continue
+                payload = {
+                    "model": settings.MULTIMODAL_MODEL,
+                    "input": {
+                        "messages": [{
+                            "role": "user",
+                            "content": [
+                                {"text": "请识别这张图片中的全部文字内容并原样输出；如果图片没有文字或无法识别，只输出空字符串。"},
+                                {"image": f"data:image/{fmt};base64,{data}"},
+                            ],
+                        }]
+                    },
+                }
+                async with httpx.AsyncClient(timeout=60) as client:
+                    resp = await client.post(
+                        f"{root}/api/v1/services/aigc/multimodal-generation/generation",
+                        json=payload,
+                        headers={"Authorization": f"Bearer {settings.MULTIMODAL_API_KEY}"},
+                    )
+                    resp.raise_for_status()
+                    out = resp.json().get("output", {}).get("choices", [{}])[0].get("message", {}).get("content") or []
+                    text = str(out[0].get("text", "")).strip() if isinstance(out, list) and out else ""
+                if text:
+                    results.append(f"[第{img.get('page', '?')}页图片] {text}")
+            except Exception as exc:
+                logger.warning("图片识别失败(第%s页): %s", img.get("page", "?"), exc)
+        return results
 
     async def ingest_directory(self, dir_path: str | Path, category: str = "general") -> dict:
         """批量导入目录下的所有支持格式文件。"""

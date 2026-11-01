@@ -1,0 +1,58 @@
+<view class="page">
+  <!-- 搜索 -->
+  <view class="search-bar">
+    <input
+      class="search-input"
+      placeholder="搜索知识库内容"
+      value="{{keyword}}"
+      confirm-type="search"
+      bindinput="onSearchInput"
+      bindconfirm="doSearch"
+    />
+    <view class="search-btn" bindtap="doSearch">搜索</view>
+  </view>
+
+  <!-- 分类 -->
+  <scroll-view class="cat-scroll" scroll-x wx:if="{{categories.length}}">
+    <view
+      class="cat-chip {{activeCategory === '' ? 'chip-on' : ''}}"
+      bindtap="selectCategory"
+      data-category=""
+    >全部</view>
+    <view
+      class="cat-chip {{activeCategory === item ? 'chip-on' : ''}}"
+      wx:for="{{categories}}"
+      wx:key="*this"
+      bindtap="selectCategory"
+      data-category="{{item}}"
+    >{{item}}</view>
+  </scroll-view>
+
+  <!-- 文档列表 -->
+  <view class="card doc" wx:for="{{docs}}" wx:key="document_id" bindtap="openDetail" data-id="{{item.document_id}}">
+    <view class="doc-title">{{item.guide_name}}</view>
+    <view class="doc-meta muted">
+      <text class="tag">{{item.category}}</text>
+      <text class="tag tag-gray" wx:if="{{item.sub_category}}">{{item.sub_category}}</text>
+      <text class="doc-file" wx:if="{{item.source_file}}">{{item.source_file}}</text>
+    </view>
+    <view class="doc-time muted">{{item.updated_at}}</view>
+  </view>
+
+  <view class="empty" wx:if="{{!loading && !docs.length}}">暂无资料{{activeCategory ? '（该分类）' : ''}}</view>
+
+  <!-- 详情 -->
+  <view class="mask" wx:if="{{detail}}" bindtap="closeDetail">
+    <view class="modal" catchtap="">
+      <view class="modal-title">{{detail.guide_name}}</view>
+      <view class="detail-row"><text class="detail-label">分类</text><text>{{detail.category}}{{detail.sub_category ? ' / ' + detail.sub_category : ''}}</text></view>
+      <view class="detail-row"><text class="detail-label">源文件</text><text>{{detail.source_file || '—'}}</text></view>
+      <view class="detail-row"><text class="detail-label">状态</text><text>{{detail.enabled ? '已启用' : '已停用'}}</text></view>
+      <view class="detail-row"><text class="detail-label">更新时间</text><text>{{detail.updated_at || '—'}}</text></view>
+      <view class="modal-btns">
+        <button class="btn-primary" size="mini" bindtap="closeDetail">关闭</button>
+      </view>
+      <view class="web-tip muted">在线预览与下载请在 Web 端管理后台查看</view>
+    </view>
+  </view>
+</view>

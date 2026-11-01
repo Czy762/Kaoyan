@@ -1,15 +1,45 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import chatApi from '@/api/chat'
+import { useUserStore } from './userStore'
 
-const STORAGE_KEY = 'diet-agent-conversations-v1'
+// 旧版无用户区分的会话缓存（迁移用）
+const LEGACY_STORAGE_KEY = 'kaoyan-agent-conversations-v1'
+const OLD_LEGACY_STORAGE_KEY = 'diet-agent-conversations-v1'
+
+// 当前登录用户标识：优先 id，其次 username，未登录用 anon
+function userKey() {
+  const info = useUserStore().userInfo || {}
+  return info.id || info.user_id || info.username || 'anon'
+}
+
+// 会话缓存按用户隔离，避免不同账号在同一个浏览器里互相看到历史会话
+function storageKey() {
+  return `kaoyan-agent-conversations-${userKey()}`
+}
 
 function loadCachedSessions() {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+    const raw = localStorage.getItem(storageKey())
+    if (raw !== null) return JSON.parse(raw) || {}
   } catch {
-    return {}
+    /* 忽略损坏的缓存 */
   }
+  // 旧版（无用户区分 / 膳食系统）会话缓存迁移到当前用户 key
+  try {
+    for (const legacyKey of [LEGACY_STORAGE_KEY, OLD_LEGACY_STORAGE_KEY]) {
+      const legacy = localStorage.getItem(legacyKey)
+      if (legacy !== null) {
+        const data = JSON.parse(legacy) || {}
+        localStorage.setItem(storageKey(), JSON.stringify(data))
+        localStorage.removeItem(legacyKey)
+        return data
+      }
+    }
+  } catch {
+    /* 忽略迁移失败 */
+  }
+  return {}
 }
 
 export const useChatStore = defineStore('chat', () => {
@@ -23,8 +53,15 @@ export const useChatStore = defineStore('chat', () => {
   const messages = computed(() => sessions.value[currentSession.value]?.messages || [])
 
   function persist() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.value))
+    localStorage.setItem(storageKey(), JSON.stringify(sessions.value))
   }
+
+  // 用户切换（登录/登出/换账号）：丢弃上一个用户的内存会话，加载当前用户缓存
+  watch(() => userKey(), (key) => {
+    sessions.value = loadCachedSessions()
+    currentSession.value = null
+    remoteSessions.value = []
+  })
 
   function ensureSession(id, values = {}) {
     if (!sessions.value[id]) {
@@ -80,6 +117,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!last.content) last.content = payload.content || payload.message || payload.answer || ''
     last.streaming = false
     last.citations = payload.citations || last.citations || []
+    if (payload.exam_point) last.exam_point = payload.exam_point
     session.updated_at = new Date().toISOString()
     persist()
   }
@@ -116,7 +154,7 @@ export const useChatStore = defineStore('chat', () => {
 
   async function loadHistory() {
     try {
-      const response = await chatApi.listConversations({ page: 1, page_size: 50 })
+      const response = await chatApi.listConversations({ page: 1, page_size: 200 })
       remoteSessions.value = response.items || response || []
       remoteSessions.value.forEach(item => ensureSession(item.id, item))
     } catch (error) {

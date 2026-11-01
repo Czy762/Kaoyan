@@ -1,0 +1,82 @@
+<view class="chat-page">
+  <!-- 顶部工具栏 -->
+  <view class="toolbar">
+    <view class="toolbar-side left">
+      <text class="toolbar-link" bindtap="newChat">＋ 新对话</text>
+    </view>
+    <view class="toolbar-title">{{conversationTitle || '新的对话'}}</view>
+    <view class="toolbar-side right">
+      <text class="toolbar-link" bindtap="goHistory">历史</text>
+      <text class="toolbar-link danger" bindtap="deleteConversation" wx:if="{{conversationId}}">删除</text>
+    </view>
+  </view>
+
+  <!-- 消息区 -->
+  <scroll-view class="msg-scroll" scroll-y scroll-into-view="{{scrollInto}}" scroll-with-animation>
+    <view class="msg-list">
+      <view class="empty-tip" wx:if="{{!messages.length}}">
+        <view class="empty-title">我是考研学习助手</view>
+        <view class="empty-sub">可以帮你解答政治、英语、数学、专业课问题，也支持上传题目图片提问</view>
+        <view class="quick-title">试试这样问</view>
+        <view class="quick-chips">
+          <view
+            class="quick-chip"
+            wx:for="{{quickQuestions}}"
+            wx:key="*this"
+            bindtap="quickAsk"
+            data-q="{{item}}"
+          >{{item}}</view>
+        </view>
+      </view>
+
+      <view class="msg-row {{item.role === 'user' ? 'user' : 'assistant'}}" wx:for="{{messages}}" wx:key="id" id="msg-{{item.id}}">
+        <view class="bubble {{item.role === 'user' ? 'bubble-user' : 'bubble-assistant'}} {{item.warning ? 'bubble-warning' : ''}} {{item.error ? 'bubble-error' : ''}}">
+          <rich-text wx:if="{{item.role === 'assistant' && item.html}}" nodes="{{item.html}}"></rich-text>
+          <text wx:elif="{{item.content}}" class="plain-text" user-select>{{item.content}}</text>
+          <text wx:else class="typing">正在思考…</text>
+
+          <!-- 引用来源 -->
+          <view class="citations" wx:if="{{item.role === 'assistant' && item.citations.length}}">
+            <view class="citations-title">引用来源</view>
+            <view class="citation" wx:for="{{item.citations}}" wx:for-item="cit" wx:key="key">
+              <text class="citation-name">{{cit.guide_name || cit.document_id || '资料'}}</text>
+              <text class="citation-meta" wx:if="{{cit.category}}">{{cit.category}}</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 流式状态 -->
+      <view class="streaming" wx:if="{{streaming}}">
+        <view class="dot"></view>
+        <text>{{stage || '正在回答…'}}</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- 附件区 -->
+  <view class="attach-bar" wx:if="{{attachments.length}}">
+    <view class="attach-item" wx:for="{{attachments}}" wx:key="id">
+      <image class="attach-img" src="{{item.image_url}}" mode="aspectFill" />
+      <view class="attach-remove" catchtap="removeAttachment" data-index="{{index}}">×</view>
+    </view>
+  </view>
+
+  <!-- 输入区 -->
+  <view class="input-bar">
+    <view class="attach-btn" bindtap="chooseImage">
+      <text class="attach-icon">🖼</text>
+    </view>
+    <textarea
+      class="input-textarea"
+      auto-height
+      maxlength="2000"
+      placeholder="输入你的考研问题…"
+      value="{{input}}"
+      bindinput="onInput"
+      confirm-type="send"
+      bindconfirm="sendMessage"
+    />
+    <button class="send-btn" size="mini" disabled="{{!canSend}}" bindtap="sendMessage">发送</button>
+  </view>
+</view>

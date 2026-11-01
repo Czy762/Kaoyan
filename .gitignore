@@ -33,3 +33,15 @@ Thumbs.db
 **/.pytest_cache/
 **/__pycache__/
 *.pyc
+
+# --- 智能体工作区 / 临时诊断产物（不入库）---
+.agnes/
+.doc_extract/
+.preview/
+build_log.txt
+diag2.py
+final_probe.py
+docs/legacy/
+scripts/check_categories.js
+backend/scripts/_diag_search.py
+backend/scripts/_fetch_doc_ids.py

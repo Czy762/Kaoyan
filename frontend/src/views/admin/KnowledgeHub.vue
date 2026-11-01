@@ -1,4 +1,4 @@
-﻿<!-- Admin Knowledge Hub - CRUD management page -->
+<!-- Admin Knowledge Hub - CRUD management page -->
 <template>
   <div class="knowledge-hub">
     <div class="page-header">
@@ -46,22 +46,22 @@
 
     <!-- 搜索和过滤 -->
     <el-card shadow="never" class="filter-card">
-      <el-form :inline="true" :model="filters">
+      <el-form :inline="true" :model="filters" class="filter-form">
         <el-form-item label="关键词">
-          <el-input v-model="filters.keyword" placeholder="搜索文档..." clearable @change="loadDocuments" />
+          <el-input v-model="filters.keyword" placeholder="搜索文档..." clearable class="filter-input" @change="loadDocuments" />
         </el-form-item>
         <el-form-item label="分类">
-          <el-select v-model="filters.category" placeholder="全部分类" clearable @change="onCategoryFilterChange">
+          <el-select v-model="filters.category" placeholder="全部分类" clearable class="filter-select" @change="onCategoryFilterChange">
             <el-option v-for="cat in categories" :key="cat" :label="cat" :value="cat" />
           </el-select>
         </el-form-item>
         <el-form-item label="子分类">
-          <el-select v-model="filters.sub_category" placeholder="全部子分类" clearable @change="loadDocuments" :disabled="!filters.category">
+          <el-select v-model="filters.sub_category" placeholder="全部子分类" clearable class="filter-select" @change="loadDocuments" :disabled="!filters.category">
             <el-option v-for="sub in subOptionsFor(filters.category)" :key="sub" :label="sub" :value="sub" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="filters.enabled" placeholder="全部状态" clearable @change="loadDocuments">
+          <el-select v-model="filters.enabled" placeholder="全部状态" clearable class="filter-select" @change="loadDocuments">
             <el-option label="已启用" :value="true" />
             <el-option label="已禁用" :value="false" />
           </el-select>
@@ -119,6 +119,10 @@
             <el-button link type="danger" @click="deleteDocument(row)">删除</el-button>
           </template>
         </el-table-column>
+
+        <template #empty>
+          <el-empty v-if="!loading" description="暂无文档" />
+        </template>
       </el-table>
 
       <!-- 分页 -->
@@ -137,7 +141,7 @@
     <!-- 单文件上传对话框 -->
     <el-dialog v-model="uploadVisible" title="上传文件到知识库" width="500px" destroy-on-close>
       <el-alert type="info" :closable="false" style="margin-bottom: 16px">
-        支持 PDF、Word、txt、md 格式文件，系统会自动提取文本内容并建立索引
+        支持 PDF、Word、txt、md 格式文件，系统会自动提取文本内容并构建向量索引
       </el-alert>
       <el-form label-width="80px">
         <el-form-item label="选择文件">
@@ -145,6 +149,8 @@
             ref="singleUploadRef"
             action=""
             :auto-upload="false"
+            :disabled="uploading"
+            :show-file-list="false"
             :on-change="handleSingleFileChange"
             :limit="1"
             accept=".pdf,.docx,.doc,.txt,.md"
@@ -169,15 +175,45 @@
             <el-option v-for="sub in subOptionsFor(uploadForm.category)" :key="sub" :label="sub" :value="sub" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="uploading" label="处理进度">
+          <div style="width: 100%">
+            <el-progress
+              v-if="singlePhase === 'uploading'"
+              :percentage="singleProgress"
+              :stroke-width="12"
+            />
+            <el-progress
+              v-else
+              :percentage="100"
+              :indeterminate="true"
+              :stroke-width="12"
+            />
+            <div class="phase-line">
+              <span v-if="singlePhase === 'uploading'">正在上传文件…</span>
+              <span v-else class="vectorizing-text">
+                <el-icon class="is-loading"><Loading /></el-icon>
+                文件已上传，正在解析文本并构建向量索引（文件越大越耗时）…
+              </span>
+              <span v-if="singlePhase === 'uploading'">{{ singleProgress }}%</span>
+            </div>
+          </div>
+        </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="uploadVisible = false">取消</el-button>
-        <el-button type="primary" :loading="uploading" @click="uploadSingleFile">确认上传</el-button>
+        <el-button v-if="uploading" type="danger" plain :disabled="cancelling" @click="cancelSingleUpload">
+          <el-icon v-if="cancelling" class="is-loading"><Loading /></el-icon>
+          {{ cancelling ? '正在取消…' : '取消上传' }}
+        </el-button>
+        <el-button @click="uploadVisible = false" :disabled="uploading">关闭</el-button>
+        <el-button type="primary" :loading="uploading" :disabled="uploading" @click="uploadSingleFile">确认上传</el-button>
       </template>
     </el-dialog>
 
     <!-- 批量上传对话框 -->
-    <el-dialog v-model="batchUploadVisible" title="批量上传文件" width="640px" destroy-on-close>
+    <el-dialog v-model="batchUploadVisible" title="批量上传文件" width="680px" destroy-on-close>
+      <el-alert type="info" :closable="false" style="margin-bottom: 16px">
+        上传完成后系统会逐份解析文本并构建向量索引，文件越大越耗时，期间请勿关闭页面；可随时「停止上传」跳过剩余文件（已开始处理的文件会继续完成）。
+      </el-alert>
       <el-form label-width="80px">
         <el-form-item label="选择文件">
           <el-upload
@@ -186,6 +222,7 @@
             :auto-upload="false"
             multiple
             :disabled="uploading"
+            :show-file-list="false"
             :on-change="handleFileSelect"
             :on-remove="handleFileRemove"
             drag
@@ -213,49 +250,72 @@
             <el-progress
               :percentage="batchProgress"
               :stroke-width="14"
-              :status="batchProgress === 100 ? (hasBatchFailed ? 'warning' : 'success') : undefined"
+              :status="batchStatus"
             />
             <div style="display: flex; justify-content: space-between; font-size: 12px; color: #909399; margin-top: 6px;">
-              <span>已完成 {{ batchSuccessCount + batchFailedCount }}/{{ batchFiles.length }}</span>
-              <span v-if="batchUploading">正在上传，请稍候…</span>
+              <span>已完成 {{ batchSuccessCount + batchFailedCount + batchCancelledCount + batchDuplicateCount }}/{{ batchFiles.length }}</span>
+              <span v-if="batchUploading">正在上传，可随时停止</span>
+              <span v-else-if="stoppingBatch">正在停止…</span>
               <span v-else-if="hasBatchFailed">失败 {{ batchFailedCount }} 个，可重试</span>
+              <span v-else-if="batchCancelledCount">已停止：取消 {{ batchCancelledCount }} 个</span>
+              <span v-else-if="batchDuplicateCount && batchProgress === 100">完成：{{ batchDuplicateCount }} 个已存在跳过</span>
               <span v-else-if="batchProgress === 100">全部完成</span>
             </div>
           </div>
         </el-form-item>
         <el-form-item v-if="batchFiles.length" label="文件列表">
-          <div style="width: 100%; max-height: 240px; overflow-y: auto; border: 1px solid #ebeef5; border-radius: 4px;">
+          <div style="width: 100%; max-height: 300px; overflow-y: auto; border: 1px solid #ebeef5; border-radius: 4px;">
             <div
-              v-for="(f, idx) in batchFiles"
+              v-for="(f, idx) in visibleBatchFiles"
               :key="idx"
               style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #f2f3f5;"
             >
               <el-icon v-if="f.status === 'uploading'" class="is-loading" style="color: #409eff; font-size: 16px; margin-top: 2px;"><Loading /></el-icon>
+              <el-icon v-else-if="f.status === 'vectorizing'" class="is-loading" style="color: #b98f4a; font-size: 16px; margin-top: 2px;"><Loading /></el-icon>
               <el-icon v-else-if="f.status === 'success'" style="color: #67c23a; font-size: 16px; margin-top: 2px;"><CircleCheckFilled /></el-icon>
               <el-icon v-else-if="f.status === 'failed'" style="color: #f56c6c; font-size: 16px; margin-top: 2px;"><CircleCloseFilled /></el-icon>
+              <el-icon v-else-if="f.status === 'cancelled'" style="color: #909399; font-size: 16px; margin-top: 2px;"><RemoveFilled /></el-icon>
+              <el-icon v-else-if="f.status === 'duplicate'" style="color: #e6a23c; font-size: 16px; margin-top: 2px;"><WarningFilled /></el-icon>
               <el-icon v-else style="color: #909399; font-size: 16px; margin-top: 2px;"><Document /></el-icon>
               <div style="flex: 1; min-width: 0;">
                 <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 20px;">
                   <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" :title="f.name">{{ f.name }}</span>
-                  <span v-if="f.status === 'uploading' && f.progress > 0" style="color: #409eff; white-space: nowrap;">{{ f.progress }}%</span>
-                  <span v-else-if="f.status === 'uploading'" style="color: #409eff; white-space: nowrap;">上传中</span>
+                  <span v-if="f.status === 'uploading'" style="color: #409eff; white-space: nowrap;">上传中 {{ f.progress }}%</span>
+                  <span v-else-if="f.status === 'vectorizing'" style="color: #b98f4a; white-space: nowrap;">解析向量化中…</span>
                   <span v-else-if="f.status === 'failed'" style="color: #f56c6c; white-space: nowrap;">失败</span>
                   <span v-else-if="f.status === 'success'" style="color: #67c23a; white-space: nowrap;">成功</span>
+                  <span v-else-if="f.status === 'cancelled'" style="color: #909399; white-space: nowrap;">已取消</span>
+                  <span v-else-if="f.status === 'duplicate'" style="color: #e6a23c; white-space: nowrap;">已存在</span>
                   <span v-else style="color: #909399; white-space: nowrap;">等待中</span>
                 </div>
                 <div v-if="f.status === 'uploading'" style="height: 4px; background: #e4e7ed; border-radius: 2px; margin-top: 6px; overflow: hidden;">
                   <div :style="{ width: (f.progress || 0) + '%', height: '100%', background: '#409eff', borderRadius: '2px', transition: 'width 0.3s ease' }"></div>
                 </div>
+                <div v-else-if="f.status === 'vectorizing'" style="height: 4px; background: #e4e7ed; border-radius: 2px; margin-top: 6px; overflow: hidden;">
+                  <div style="width: 40%; height: 100%; background: linear-gradient(90deg, #e8c47c, #b98f4a); border-radius: 2px; animation: indeterminate-slide 1.2s ease-in-out infinite;"></div>
+                </div>
                 <div v-else-if="f.status === 'failed'" style="font-size: 12px; color: #f56c6c; margin-top: 2px; word-break: break-all;">{{ f.error }}</div>
               </div>
+            </div>
+            <!-- 超出预览条数时：显示剩余数量，点击展开/收起 -->
+            <div v-if="batchFiles.length > BATCH_PREVIEW_LIMIT" class="batch-more-toggle" @click="showAllBatchFiles = !showAllBatchFiles">
+              <el-icon style="margin-right: 4px;">
+                <ArrowDown v-if="!showAllBatchFiles" />
+                <ArrowUp v-else />
+              </el-icon>
+              {{ showAllBatchFiles ? '收起列表' : `展开全部（共 ${batchFiles.length} 个文件）` }}
             </div>
           </div>
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button v-if="hasBatchFailed && !batchUploading" type="warning" @click="retryFailedBatch">重试失败</el-button>
-        <el-button @click="batchUploadVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="uploading" :disabled="batchUploading" @click="uploadBatchFiles">批量上传</el-button>
+        <el-button @click="batchUploadVisible = false" :disabled="batchUploading">关闭</el-button>
+        <el-button v-if="batchUploading" type="danger" :disabled="stoppingBatch" @click="stopBatchUpload">
+          <el-icon v-if="stoppingBatch" class="is-loading"><Loading /></el-icon>
+          {{ stoppingBatch ? '正在停止…' : '停止上传' }}
+        </el-button>
+        <el-button v-else type="primary" :loading="uploading" :disabled="!batchFiles.length" @click="uploadBatchFiles">批量上传</el-button>
       </template>
     </el-dialog>
 
@@ -347,7 +407,7 @@
 <script setup>
 import { ref, onMounted, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Refresh, Document, Upload, Folder, Loading, CircleCheckFilled, CircleCloseFilled } from '@element-plus/icons-vue'
+import { Plus, Refresh, Document, Upload, Folder, Loading, CircleCheckFilled, CircleCloseFilled, RemoveFilled, ArrowDown, ArrowUp, WarningFilled } from '@element-plus/icons-vue'
 import { knowledgeApi } from '@/api/knowledge'
 
 const loading = ref(false)
@@ -387,18 +447,95 @@ const fileTypeTag = (sourceFile) => {
   return { pdf: 'danger', docx: 'warning', doc: 'warning', md: 'success', txt: 'info' }[ext] || 'info'
 }
 const uploadForm = reactive({ category: 'general', sub_category: '', file: null })
-// 批量上传：batchFiles 每项 { raw, name, size, status, error, progress }
-// status: pending 排队中 / uploading 上传中 / success 成功 / failed 失败
+
+// ---------- 单文件上传（支持阶段反馈 + 取消） ----------
+// 服务端为同步「上传 + 解析 + 向量化」，大文件耗时可达数分钟
+const singlePhase = ref('uploading') // uploading（字节上传） | vectorizing（服务端解析+向量化）
+const singleProgress = ref(0)
+const cancelling = ref(false)
+let singleAbortController = null
+
+const uploadSingleFile = async () => {
+  if (!uploadForm.file) {
+    ElMessage.warning('请选择文件')
+    return
+  }
+  uploading.value = true
+  cancelling.value = false
+  singlePhase.value = 'uploading'
+  singleProgress.value = 0
+  singleAbortController = new AbortController()
+  try {
+    const formData = new FormData()
+    formData.append('file', uploadForm.file)
+    formData.append('category', uploadForm.category)
+    if (uploadForm.sub_category) formData.append('sub_category', uploadForm.sub_category)
+
+    const res = await knowledgeApi.uploadSingle(formData, (evt) => {
+      if (evt.total) {
+        singleProgress.value = Math.round((evt.loaded / evt.total) * 100)
+        // 字节上传完毕，进入服务端解析 + 向量化阶段
+        if (singleProgress.value >= 100) singlePhase.value = 'vectorizing'
+      }
+    }, singleAbortController.signal)
+    if (res?.document?.status === 'duplicate') {
+      ElMessage.warning('该文件内容已存在于知识库，已跳过重复上传')
+    } else {
+      ElMessage.success(res.message || '上传成功')
+    }
+    uploadVisible.value = false
+    refreshData()
+  } catch (e) {
+    if (e.name === 'CanceledError' || e.code === 'ERR_CANCELED') {
+      ElMessage.warning('已取消上传。若文件已开始解析向量化，服务端可能仍在后台处理，可稍后刷新列表确认')
+    } else if (e.code === 'ECONNABORTED' || e.message?.includes('timeout')) {
+      ElMessage.error('上传超时（超过 10 分钟）。文件过大或向量化耗时过长，可拆分文件后重试')
+    } else {
+      const detail = e.response?.data?.detail
+      ElMessage.error(typeof detail === 'string' ? detail : '上传失败')
+    }
+  } finally {
+    uploading.value = false
+    cancelling.value = false
+    singleAbortController = null
+  }
+}
+
+const cancelSingleUpload = () => {
+  if (!singleAbortController) return
+  cancelling.value = true
+  singleAbortController.abort()
+}
+
+// ---------- 批量上传（支持终止：已开始的不打断，未开始的取消） ----------
+// batchFiles 每项 { raw, name, size, status, error, progress }
+// status: pending 排队中 / uploading 上传中 / vectorizing 解析向量化中 / success 成功 / failed 失败 / cancelled 已取消
 const batchFiles = ref([])
+const cancelRequested = ref(false)
+const stoppingBatch = ref(false)
+// 文件列表默认只展示前 5 条，超出部分通过「展开全部」查看
+const BATCH_PREVIEW_LIMIT = 5
+const showAllBatchFiles = ref(false)
+const visibleBatchFiles = computed(() =>
+  showAllBatchFiles.value ? batchFiles.value : batchFiles.value.slice(0, BATCH_PREVIEW_LIMIT)
+)
+
 const batchProgress = computed(() => {
   if (!batchFiles.value.length) return 0
-  const done = batchFiles.value.filter(f => f.status === 'success' || f.status === 'failed').length
+  const done = batchFiles.value.filter(f => ['success', 'failed', 'cancelled', 'duplicate'].includes(f.status)).length
   return Math.round((done / batchFiles.value.length) * 100)
+})
+const batchStatus = computed(() => {
+  if (batchProgress.value !== 100) return undefined
+  if (batchFailedCount.value > 0 || batchCancelledCount.value > 0 || batchDuplicateCount.value > 0) return 'warning'
+  return 'success'
 })
 const batchSuccessCount = computed(() => batchFiles.value.filter(f => f.status === 'success').length)
 const batchFailedCount = computed(() => batchFiles.value.filter(f => f.status === 'failed').length)
+const batchCancelledCount = computed(() => batchFiles.value.filter(f => f.status === 'cancelled').length)
+const batchDuplicateCount = computed(() => batchFiles.value.filter(f => f.status === 'duplicate').length)
 const hasBatchFailed = computed(() => batchFailedCount.value > 0)
-const batchUploading = computed(() => batchFiles.value.some(f => f.status === 'uploading'))
+const batchUploading = computed(() => batchFiles.value.some(f => f.status === 'uploading' || f.status === 'vectorizing'))
 const singleUploadRef = ref(null)
 const batchUploadRef = ref(null)
 
@@ -497,12 +634,15 @@ const editDocument = (row) => {
 
 const openUploadDialog = () => {
   uploadVisible.value = true
-  Object.assign(uploadForm, { category: 'general', sub_category: '' })
+  Object.assign(uploadForm, { category: 'general', sub_category: '', file: null })
 }
 
 const openBatchUploadDialog = () => {
   batchUploadVisible.value = true
   batchFiles.value = []
+  cancelRequested.value = false
+  stoppingBatch.value = false
+  showAllBatchFiles.value = false
   uploadForm.sub_category = ''
 }
 
@@ -527,44 +667,27 @@ const handleFileRemove = (file, fileList) => {
   batchFiles.value = fileList.map(toBatchItem)
 }
 
-const uploadSingleFile = async () => {
-  if (!uploadForm.file) {
-    ElMessage.warning('请选择文件')
-    return
-  }
-  uploading.value = true
-  try {
-    const formData = new FormData()
-    formData.append('file', uploadForm.file)
-    formData.append('category', uploadForm.category)
-    if (uploadForm.sub_category) formData.append('sub_category', uploadForm.sub_category)
-    
-    const res = await knowledgeApi.uploadSingle(formData)
-    ElMessage.success(res.message || '上传成功')
-    uploadVisible.value = false
-    refreshData()
-  } catch (e) {
-    ElMessage.error('上传失败')
-  } finally {
-    uploading.value = false
-  }
-}
-
 const uploadBatchFiles = async () => {
   if (batchFiles.value.length === 0) {
     ElMessage.warning('请选择文件')
     return
   }
   const files = batchFiles.value
-  files.forEach(f => { f.status = 'pending'; f.error = ''; f.progress = 0 })
+  // 只重置「失败 / 排队中」的文件，已成功 / 已取消的保持原状态，避免重试时整批重传
+  files.forEach(f => { if (f.status === 'failed' || f.status === 'pending') { f.status = 'pending'; f.error = ''; f.progress = 0 } })
+  cancelRequested.value = false
+  stoppingBatch.value = false
   uploading.value = true
   // 并发 3 逐个上传：每个文件独立进度与结果，避免大批量单请求超时/无反馈
   const CONCURRENCY = 3
   let next = 0
   const worker = async () => {
-    while (next < files.length) {
+    while (true) {
+      // 终止检查：已开始的不打断，未开始的直接退出
+      if (cancelRequested.value) return
+      if (next >= files.length) return
       const f = files[next++]
-      if (f.status === 'success') continue
+      if (f.status === 'success' || f.status === 'cancelled') continue
       f.status = 'uploading'
       f.progress = 0
       try {
@@ -572,28 +695,58 @@ const uploadBatchFiles = async () => {
         formData.append('file', f.raw)
         formData.append('category', uploadForm.category)
         if (uploadForm.sub_category) formData.append('sub_category', uploadForm.sub_category)
-        await knowledgeApi.uploadSingle(formData, (evt) => {
-          if (evt.total) f.progress = Math.round((evt.loaded / evt.total) * 100)
+        const res = await knowledgeApi.uploadSingle(formData, (evt) => {
+          if (evt.total) {
+            f.progress = Math.round((evt.loaded / evt.total) * 100)
+            // 字节上传完毕，进入服务端解析 + 向量化阶段
+            if (f.progress >= 100 && f.status === 'uploading') f.status = 'vectorizing'
+          }
         })
-        f.status = 'success'
-        f.progress = 100
+        if (res?.document?.status === 'duplicate') {
+          f.status = 'duplicate'
+          f.error = ''
+        } else {
+          f.status = 'success'
+          f.progress = 100
+        }
       } catch (e) {
         f.status = 'failed'
-        f.error = (e.response && e.response.data && (e.response.data.detail || e.response.data.message)) || '上传失败'
+        f.error = e.response?.data?.detail
+          || (e.code === 'ECONNABORTED' || e.message?.includes('timeout') ? '处理超时（向量化耗时过长），可重试' : '上传失败')
       }
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, files.length) }, worker))
+  // 终止后，把仍在排队的文件标记为已取消
+  if (cancelRequested.value) {
+    files.forEach(f => { if (f.status === 'pending') f.status = 'cancelled' })
+  }
   uploading.value = false
-  if (batchFailedCount.value === 0) {
+  stoppingBatch.value = false
+  if (cancelRequested.value) {
+    ElMessage.warning(`已停止上传：成功 ${batchSuccessCount.value} 个，失败 ${batchFailedCount.value} 个，取消 ${batchCancelledCount.value} 个`)
+    refreshData()
+  } else if (batchFailedCount.value === 0 && batchDuplicateCount.value === 0) {
     ElMessage.success(`全部 ${batchSuccessCount.value} 个文件上传完成`)
     batchUploadVisible.value = false
     refreshData()
   } else {
-    ElMessage.warning(`上传完成：成功 ${batchSuccessCount.value} 个，失败 ${batchFailedCount.value} 个，可查看失败原因或重试`)
+    ElMessage.warning(`上传完成：成功 ${batchSuccessCount.value} 个，已存在跳过 ${batchDuplicateCount.value} 个${batchFailedCount.value ? `，失败 ${batchFailedCount.value} 个` : ''}`)
+    refreshData()
   }
 }
 
+// 终止批量上传：已开始处理的继续完成，未开始的立即标记为已取消
+const stopBatchUpload = () => {
+  if (!batchUploading.value) return
+  cancelRequested.value = true
+  stoppingBatch.value = true
+  // 排队中的文件立即置为已取消（无需等待正在处理的文件跑完）
+  batchFiles.value.forEach(f => { if (f.status === 'pending') f.status = 'cancelled' })
+  ElMessage.info('正在停止…正在处理的文件会继续完成，未开始的将取消')
+}
+
+// 仅重试失败的文件：把失败的重新置为排队，成功/取消的保持不动
 const retryFailedBatch = () => {
   batchFiles.value.forEach(f => { if (f.status === 'failed') { f.status = 'pending'; f.error = ''; f.progress = 0 } })
   uploadBatchFiles()
@@ -786,6 +939,31 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 
+/* 筛选控件宽度：桌面固定宽度，窄屏铺满不遮挡文字 */
+.filter-form {
+  :deep(.el-form-item) {
+    margin-right: 16px;
+    margin-bottom: 12px;
+  }
+  :deep(.filter-input) { width: 220px; }
+  :deep(.filter-select) { width: 150px; }
+
+  @media (max-width: 900px) {
+    :deep(.el-form-item) {
+      display: flex;
+      width: 100%;
+      margin-right: 0;
+    }
+    :deep(.el-form-item__label) {
+      width: 76px !important;
+      flex-shrink: 0;
+      justify-content: flex-start;
+    }
+    :deep(.el-form-item__content) { flex: 1; }
+    :deep(.filter-input), :deep(.filter-select) { width: 100% !important; }
+  }
+}
+
 .content-preview {
   color: #606266;
   font-size: 13px;
@@ -794,6 +972,55 @@ onMounted(() => {
 .pagination {
   margin-top: 16px;
   justify-content: flex-end;
+}
+
+.selected-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: #606266;
+}
+
+/* 文件列表「展开全部/收起」 */
+.batch-more-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--color-primary, #C23B2E);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.2s ease;
+
+  &:hover {
+    background: #f5f7fa;
+  }
+}
+
+.phase-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #909399;
+  margin-top: 6px;
+}
+
+.vectorizing-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #b98f4a;
+}
+
+@keyframes indeterminate-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
 }
 
 .preview-content {

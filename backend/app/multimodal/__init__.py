@@ -1,15 +1,11 @@
-"""Public multimodal API."""
+"""Public multimodal API (语音转写与多模态模型客户端)。"""
 
-from .analyzer import MultimodalAnalyzer
 from .client import MultimodalClient, MultimodalClientSettings, OpenAICompatibleMultimodalClient
-from .models import DietaryMedicalAnalysis, FoodImageAnalysis, MedicalMetric, MedicalReportExtraction
+from .models import ChatMessage, ContentPart
 
 __all__ = [
-    "DietaryMedicalAnalysis",
-    "FoodImageAnalysis",
-    "MedicalMetric",
-    "MedicalReportExtraction",
-    "MultimodalAnalyzer",
+    "ChatMessage",
+    "ContentPart",
     "MultimodalClient",
     "MultimodalClientSettings",
     "OpenAICompatibleMultimodalClient",

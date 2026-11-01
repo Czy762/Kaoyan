@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -15,6 +16,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
+from bson import ObjectId
 
 from ..core.config import settings
 from ..multimodal.models import ChatMessage, ContentPart
@@ -28,6 +30,59 @@ router = APIRouter(prefix="/api/conversations", tags=["conversations"])
 # 记忆写入触发词（备考相关信息沉淀到学习记忆）
 _MEMORY_TRIGGERS = ("记住", "以后", "目标", "报考", "薄弱", "错题", "进度", "计划")
 # 历史消息保留轮数
+
+
+def _parse_used_sources(answer: str) -> set[str] | None:
+    """解析 LLM 回答末尾的【来源】行，返回实际引用到的资料名集合。
+
+    AI 会优化表述、不照抄原文，因此只按"资料名"粗粒度匹配；
+    没有【来源】行时返回 None（调用方走兜底策略）。
+    """
+    if not answer:
+        return None
+    src_line = None
+    for ln in reversed(answer.splitlines()):
+        s = ln.strip()
+        if not s:
+            continue
+        if "【来源】" in s or s.startswith("来源") or "来源：" in s or "来源:" in s:
+            src_line = s
+        break
+    if not src_line:
+        return None
+    body = (
+        src_line.replace("【来源】", "")
+        .replace("来源：", "")
+        .replace("来源:", "")
+        .replace("（", "(")
+        .replace("）", ")")
+    )
+    body = re.sub(r"\(第?\d+页?\)", "", body)
+    parts = re.split(r"[、，,；;]", body)
+    names = {p.strip() for p in parts if p.strip() and p.strip() not in ("无", "暂无", "-")}
+    return names or None
+
+
+def _strip_source_line(answer: str) -> str:
+    """从回答正文移除末尾的【来源】行（引用区已单独展示，避免重复）。"""
+    lines = answer.splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if "【来源】" in lines[i] or lines[i].strip().startswith("来源"):
+            lines.pop(i)
+            break
+    return "\n".join(lines).strip()
+
+
+def _filter_citations_by_sources(citations: list[dict[str, Any]], used: set[str] | None) -> list[dict[str, Any]]:
+    """只保留 LLM 实际引用到的文档；匹配失败时保留原样防止误杀。"""
+    if not used:
+        return citations
+    kept = []
+    for c in citations:
+        g = c.get("guide_name") or ""
+        if g and any(u and (u in g or g in u) for u in used):
+            kept.append(c)
+    return kept or citations
 _HISTORY_LIMIT = 12
 
 
@@ -35,6 +90,9 @@ class ConversationTurnRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     profile_ids: list[str] = Field(default_factory=list, max_length=20)
     attachments: list[str | dict[str, Any]] = Field(default_factory=list, max_length=10)
+    knowledge_document_id: str = Field(
+        default="", description="知识库文档上下文：非空时本轮检索限定在该文档内（从知识库跳转提问）"
+    )
 
     @field_validator("message")
     @classmethod
@@ -48,17 +106,77 @@ def _sse(event_type: str, payload: dict[str, Any]) -> str:
     return f"event: {event_type}\ndata: {json.dumps({'type': event_type, **payload}, ensure_ascii=False, default=str)}\n\n"
 
 
+async def _strip_hidden_citations(mongo: Any, conv: dict[str, Any], visible_only: bool) -> dict[str, Any]:
+    """历史会话回读时：普通用户剥离 user_visible=False 的文档引用（真题不回显）；
+    对所有用户刷新旧引用（补齐 source_file/file_url 哈希名、规范 document_id），
+    文档已不存在（或源文件缺失）的引用直接移除，避免前端出现"无文件地址"或 404。"""
+    try:
+        messages = conv.get("messages") or []
+        refs: set[str] = set()
+        for m in messages:
+            for c in (m.get("citations") or []):
+                if c.get("document_id"):
+                    refs.add(str(c.get("document_id")))
+        if not refs:
+            return conv
+        # 兼容历史 Milvus 存量：document_id 可能是 Mongo _id(24位hex) 或 doc-xxx
+        ref_oids = []
+        for _rid in list(refs):
+            if len(_rid) == 24 and all(ch in "0123456789abcdefABCDEF" for ch in _rid):
+                try:
+                    ref_oids.append(ObjectId(_rid))
+                except Exception:
+                    pass
+        conds = []
+        if refs:
+            conds.append({"document_id": {"$in": list(refs)}})
+        if ref_oids:
+            conds.append({"_id": {"$in": ref_oids}})
+        query = {"$or": conds} if len(conds) > 1 else conds[0]
+        docs = {}
+        async for d in mongo.knowledge_documents.find(
+            query,
+            {"document_id": 1, "guide_name": 1, "source_file": 1, "user_visible": 1},
+        ):
+            docs[d.get("document_id")] = d
+            docs[str(d.get("_id"))] = d
+        for m in messages:
+            kept = []
+            for c in (m.get("citations") or []):
+                doc_id = c.get("document_id")
+                if not doc_id:
+                    continue
+                doc = docs.get(str(doc_id))
+                if doc is None:
+                    continue  # 文档已不存在：移除引用，避免"无文件地址"/404
+                if visible_only and not doc.get("user_visible", True):
+                    continue  # 普通用户：真题引用不下发
+                canonical = doc.get("document_id", doc_id)
+                source_file = doc.get("source_file", "")
+                c["document_id"] = canonical
+                c["guide_name"] = doc.get("guide_name", "") or c.get("guide_name", "")
+                c["source_file"] = source_file
+                c["preview_url"] = f"/api/knowledge/documents/{canonical}/file-preview"
+                c["file_url"] = f"/uploads/knowledge/{source_file}#page={max(int(c.get('page') or 0), 1)}" if source_file else ""
+                kept.append(c)
+            m["citations"] = kept
+        return conv
+    except Exception:
+        return conv
+
+
 @router.get("")
 async def list_conversations(
     request: Request,
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(20, ge=1, le=200),
     current_user: dict = Depends(get_current_user),
 ):
     mongo = mongo_from(request)
     query = {"owner_id": current_user["user_id"], "deleted_at": {"$exists": False}}
+    visible_only = current_user.get("role") != "admin"
     cursor = mongo.conversations.find(query).sort("updated_at", -1).skip((page - 1) * page_size).limit(page_size)
-    items = [public_document(item) async for item in cursor]
+    items = [await _strip_hidden_citations(mongo, public_document(item), visible_only) async for item in cursor]
     total = await mongo.conversations.count_documents(query)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
@@ -75,7 +193,7 @@ async def get_conversation(
     })
     if document is None:
         raise HTTPException(status_code=404, detail="conversation not found")
-    return public_document(document)
+    return await _strip_hidden_citations(mongo, public_document(document), current_user.get("role") != "admin")
 
 
 # --------------------------------------------------------------------------
@@ -104,6 +222,28 @@ def _attachment_summary(att: dict[str, Any]) -> str:
     return ""
 
 
+async def _attachment_image_url(att: dict[str, Any]) -> str:
+    """附件图片转模型可用的 data URL：旧数据用已存的 base64；新数据从 /uploads 静态文件读取。"""
+    legacy = att.get("image_data_url")
+    if legacy:
+        return legacy
+    relative = att.get("image_url") or ""
+    if not relative.startswith("/uploads/"):
+        return ""
+    try:
+        from pathlib import Path as _Path
+        file_path = _Path(settings.UPLOAD_DIR) / relative[len("/uploads/"):]
+        data = file_path.read_bytes()
+        if not data:
+            return ""
+        import base64
+        mime = att.get("mime_type") or "image/jpeg"
+        return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
+    except Exception:
+        logger.warning("Read upload image failed: %s", relative)
+        return ""
+
+
 async def _retrieve_knowledge(query: str, top_k: int = 3) -> list[dict[str, Any]]:
     """知识库检索（Milvus 向量 + MongoDB BM25 兜底）。"""
     try:
@@ -115,34 +255,62 @@ async def _retrieve_knowledge(query: str, top_k: int = 3) -> list[dict[str, Any]
         return []
 
 
-async def _build_citations(mongo: Any, rag_hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """由检索命中结果组装前端可点击的引用条目。"""
+async def _build_citations(mongo: Any, rag_hits: list[dict[str, Any]], visible_only: bool = False) -> list[dict[str, Any]]:
+    """由检索命中结果组装前端可点击的引用条目。visible_only 时过滤 user_visible=False 的文档（真题不向普通用户下发）。
+
+    兼容历史 Milvus 存量：命中里的 document_id 可能是 Mongo _id(24位hex)，按
+    document_id 或 _id 双路匹配文档，命中后统一使用规范 document_id（doc-xxx）。
+    """
     citations: list[dict[str, Any]] = []
     try:
         from ..core.mongo_db import get_collection
+        seen_docs: set[str] = set()
         hit_ids = list({h.get("document_id") for h in rag_hits if h.get("document_id")})
-        docs = {
-            d.get("document_id"): d
+        hit_oids = []
+        for _hid in hit_ids:
+            if len(_hid) == 24 and all(ch in "0123456789abcdefABCDEF" for ch in _hid):
+                try:
+                    hit_oids.append(ObjectId(_hid))
+                except Exception:
+                    pass
+        conds = []
+        if hit_ids:
+            conds.append({"document_id": {"$in": hit_ids}})
+        if hit_oids:
+            conds.append({"_id": {"$in": hit_oids}})
+        docs = {}
+        if conds:
+            query = {"$or": conds} if len(conds) > 1 else conds[0]
             async for d in (await get_collection("knowledge_documents")).find(
-                {"document_id": {"$in": hit_ids}},
-                {"document_id": 1, "guide_name": 1, "source_file": 1, "category": 1, "sub_category": 1},
-            )
-        } if hit_ids else {}
+                query,
+                {"document_id": 1, "guide_name": 1, "source_file": 1, "category": 1, "sub_category": 1, "user_visible": 1},
+            ):
+                docs[d.get("document_id")] = d
+                docs[str(d.get("_id"))] = d
         for h in rag_hits:
             doc_id = h.get("document_id")
             if not doc_id:
                 continue
-            doc = docs.get(doc_id, {})
+            if doc_id in seen_docs:
+                continue
+            seen_docs.add(doc_id)
+            doc = docs.get(doc_id)
+            if doc is None:
+                continue
+            if visible_only and not doc.get("user_visible", True):
+                continue
             source_file = doc.get("source_file", "")
             page = int(h.get("page", 0) or 0)
+            canonical_doc_id = doc.get("document_id", doc_id)
             citations.append({
-                "document_id": doc_id,
+                "document_id": canonical_doc_id,
                 "guide_name": doc.get("guide_name", "") or h.get("guide_name", ""),
                 "source_file": source_file,
                 "page": page,
+                "snippet": (h.get("content") or "")[:200],
                 "category": h.get("category", "") or doc.get("category", ""),
                 "sub_category": doc.get("sub_category", ""),
-                "preview_url": f"/api/knowledge/documents/{doc_id}/file-preview",
+                "preview_url": f"/api/knowledge/documents/{canonical_doc_id}/file-preview",
                 "file_url": f"/uploads/knowledge/{source_file}#page={max(page, 1)}" if source_file else "",
             })
     except Exception as exc:
@@ -153,20 +321,21 @@ async def _build_citations(mongo: Any, rag_hits: list[dict[str, Any]]) -> list[d
 def _fallback_system_prompt(rag_hits: list[dict[str, Any]]) -> list[str]:
     """直连模型兜底路径的系统提示词（考研助手）。"""
     system_parts = [
-        "你是考研智能学习助手，负责知识点答疑、题目讲解与备考规划。"
-        "必须严格基于下方【知识库参考】中的内容回答，禁止编造知识库中不存在的知识点、答案或数据。",
+        "你是考研智能学习助手，帮考研学生答疑、讲题、做备考规划，语气像学长学姐交流，自然亲切。"
+        "回答优先依据下方【知识库参考】中的资料，引用处标注《资料名》第X页；没有依据的内容不编造。",
         "回答策略：",
-        "- 若知识库内容与问题相关：基于知识库内容直接回答，末尾以【来源】列出引用（《资料名》第X页）。",
-        "- 若知识库内容部分相关：先说明覆盖范围，再回答相关部分。",
-        "- 若知识库内容完全不相关：说明'当前知识库暂无该问题的相关资料'，可给出一般性学习建议，不要硬凑答案。",
+        "- 知识库能覆盖：直接清晰作答；正文里不要出现《资料名》或页码之类的标注，"
+        "参考资料统一在回答末尾用一行【来源】列出资料名（页码非 0 时附页码，去重即可）。",
+        "- 部分覆盖：先答有依据的部分，再说明其余暂缺。",
+        "- 完全不相关：自然地说明当前资料库还没覆盖这类问题，别生硬复述免责声明，也别用"
+        "'我无法根据现有资料'这类官方腔；随后给出通用学习建议或反问一句引导方向，帮忙把问题落到能答的范围内。",
         "题目讲解顺序：先给解题思路，再给答案与易错点。",
     ]
     if rag_hits:
-        kb_ctx = "\n\n【知识库参考（必须据此回答）】\n"
-        for r in rag_hits:
-            guide = r.get("guide_name", "") or r.get("source_file", "")
+        kb_ctx = "\n\n【知识库参考片段】\n"
+        for i, r in enumerate(rag_hits, 1):
             snippet = (r.get("content", "") or "")[:1500]
-            kb_ctx += f"- 《{guide}》第{r.get('page', 1)}页：{snippet}\n"
+            kb_ctx += f"片段{i}：{snippet}\n"
         system_parts.append(kb_ctx)
     return system_parts
 
@@ -208,6 +377,13 @@ async def create_conversation_turn(
     services = services_from(request)
     mongo = mongo_from(request)
     owner_id = current_user["user_id"]
+    # 普通用户禁止指定真题（user_visible=False）作为文档级问答上下文
+    if body.knowledge_document_id and current_user.get("role") != "admin":
+        kdoc = await mongo.knowledge_documents.find_one(
+            {"document_id": body.knowledge_document_id}, {"user_visible": 1}
+        )
+        if kdoc is None or not kdoc.get("user_visible", True):
+            raise HTTPException(status_code=404, detail="文档不存在")
     profile_documents: list[dict[str, Any]] = []
     attachment_ids = [
         item if isinstance(item, str) else str(item.get("id") or "") for item in body.attachments
@@ -268,17 +444,18 @@ async def create_conversation_turn(
                 {
                     "id": att.get("id", ""),
                     "kind": att.get("kind", ""),
-                    "image_url": att.get("image_data_url", ""),
+                    "image_url": await _attachment_image_url(att),
                     "summary": _attachment_summary(att),
                 }
                 for att in attachment_infos
             ]
 
-            profile_id = body.profile_ids[0] if body.profile_ids else "default"
+            # 未显式选择档案时，使用该用户自己的默认档案（id=owner_id），保证记忆按用户隔离
+            profile_id = body.profile_ids[0] if body.profile_ids else owner_id
             profile_version = 0
             history_summary = [
-                {"role": item.get("role"), "content": (item.get("content", "") or "")[:500]}
-                for item in history[-6:]
+                {"role": item.get("role"), "content": (item.get("content", "") or "")[:800]}
+                for item in history[-8:]
                 if item.get("role") in {"user", "assistant"} and item.get("content")
             ]
 
@@ -293,6 +470,7 @@ async def create_conversation_turn(
                     profile_id=profile_id,
                     profile_version=profile_version,
                     user_message=body.message,
+                    knowledge_document_id=body.knowledge_document_id,
                     topic_keys=_topic_keys(body.message),
                     study_profile=study_profile,
                     attachments=context_attachments,
@@ -312,11 +490,19 @@ async def create_conversation_turn(
                     })
                 if intent is not None:
                     metrics["agents"] = [intent.value]
-                citations = await _citations_from_evidence(mongo, evidence)
+                citations = await _citations_from_evidence(mongo, evidence, visible_only=current_user.get("role") != "admin")
+                # 考点梳理：结构化考点清单 + 关联图谱数据随 SSE 推送，前端渲染卡片与图谱
+                exam_point = getattr(services.orchestrator, "last_exam_point", None)
+                if exam_point is not None:
+                    payload_exam = exam_point.model_dump()
+                    yield _sse("exam_point", {
+                        "conversation_id": conversation_id, "turn_id": turn_id,
+                        "exam_point": payload_exam,
+                    })
             else:
                 # === 兜底路径：知识库检索 + 直连模型 ===
                 rag_hits = await _retrieve_knowledge(body.message, top_k=3)
-                citations = await _build_citations(mongo, rag_hits)
+                citations = await _build_citations(mongo, rag_hits, visible_only=current_user.get("role") != "admin")
                 system_parts = _fallback_system_prompt(rag_hits)
                 messages = [ChatMessage(role="system", content=" ".join(system_parts))]
 
@@ -349,6 +535,12 @@ async def create_conversation_turn(
 
             answer = "".join(answer_parts)
 
+            # 只展示 LLM 实际引用到的资料：解析【来源】行过滤 citations，并从正文移除该行
+            used_sources = _parse_used_sources(answer)
+            if used_sources:
+                citations = _filter_citations_by_sources(citations, used_sources)
+                answer = _strip_source_line(answer)
+
             # 备考信息沉淀到学习记忆（候选，需用户确认后才进入长期记忆）
             memory_id = None
             if any(marker in body.message for marker in _MEMORY_TRIGGERS):
@@ -361,10 +553,13 @@ async def create_conversation_turn(
 
             elapsed_ms = round((time.perf_counter() - started) * 1000)
             metrics.update({"latency_ms": elapsed_ms, "status": "completed"})
-            assistant_message = {
+            assistant_message: dict[str, Any] = {
                 "id": new_id("msg"), "turn_id": turn_id, "role": "assistant", "content": answer,
                 "citations": citations, "agent_metrics": metrics, "created_at": utcnow(),
             }
+            exam_point = getattr(services.orchestrator, "last_exam_point", None) if services.orchestrator is not None else None
+            if exam_point is not None:
+                assistant_message["exam_point"] = exam_point.model_dump()
             await mongo.conversations.update_one(
                 {"id": conversation_id, "owner_id": owner_id},
                 {"$push": {"messages": assistant_message}, "$set": {"updated_at": utcnow()}, "$inc": {"version": 1}},
@@ -396,34 +591,61 @@ async def create_conversation_turn(
     })
 
 
-async def _citations_from_evidence(mongo: Any, evidence: list[Any]) -> list[dict[str, Any]]:
-    """由编排器的检索证据组装前端引用条目（补齐 source_file）。"""
+async def _citations_from_evidence(mongo: Any, evidence: list[Any], visible_only: bool = False) -> list[dict[str, Any]]:
+    """由编排器的检索证据组装前端引用条目（补齐 source_file）。visible_only 时过滤 user_visible=False 的文档。
+
+    兼容历史 Milvus 存量：source_ref 可能是 Mongo _id(24位hex)，按 document_id 或 _id 双路匹配。
+    """
     citations: list[dict[str, Any]] = []
     try:
         from ..core.mongo_db import get_collection
+        seen_docs: set[str] = set()
         doc_ids = list({item.source_ref for item in evidence if item.source_ref})
-        docs = {
-            d.get("document_id"): d
+        ref_oids = []
+        for _rid in doc_ids:
+            if len(_rid) == 24 and all(ch in "0123456789abcdefABCDEF" for ch in _rid):
+                try:
+                    ref_oids.append(ObjectId(_rid))
+                except Exception:
+                    pass
+        conds = []
+        if doc_ids:
+            conds.append({"document_id": {"$in": doc_ids}})
+        if ref_oids:
+            conds.append({"_id": {"$in": ref_oids}})
+        docs = {}
+        if conds:
+            query = {"$or": conds} if len(conds) > 1 else conds[0]
             async for d in (await get_collection("knowledge_documents")).find(
-                {"document_id": {"$in": doc_ids}},
-                {"document_id": 1, "guide_name": 1, "source_file": 1, "category": 1, "sub_category": 1},
-            )
-        } if doc_ids else {}
+                query,
+                {"document_id": 1, "guide_name": 1, "source_file": 1, "category": 1, "sub_category": 1, "user_visible": 1},
+            ):
+                docs[d.get("document_id")] = d
+                docs[str(d.get("_id"))] = d
         for item in evidence:
             doc_id = item.source_ref
             if not doc_id:
                 continue
-            doc = docs.get(doc_id, {})
+            if doc_id in seen_docs:
+                continue
+            seen_docs.add(doc_id)
+            doc = docs.get(str(doc_id))
+            if doc is None:
+                continue
+            if visible_only and not doc.get("user_visible", True):
+                continue
             source_file = doc.get("source_file", "")
             page = max(int(item.page or 0), 1)
+            canonical_doc_id = doc.get("document_id", doc_id)
             citations.append({
-                "document_id": doc_id,
+                "document_id": canonical_doc_id,
                 "guide_name": doc.get("guide_name", "") or item.title,
                 "source_file": source_file,
                 "page": page,
+                "snippet": (item.snippet or "")[:200],
                 "category": item.category or doc.get("category", ""),
                 "sub_category": doc.get("sub_category", ""),
-                "preview_url": f"/api/knowledge/documents/{doc_id}/file-preview",
+                "preview_url": f"/api/knowledge/documents/{canonical_doc_id}/file-preview",
                 "file_url": f"/uploads/knowledge/{source_file}#page={page}" if source_file else "",
             })
     except Exception as exc:
@@ -441,15 +663,27 @@ async def delete_conversation(
     mongo = mongo_from(request)
     owner_id = current_user["user_id"]
 
-    existing = await mongo.conversations.find_one({
-        "id": conversation_id,
-        "owner_id": owner_id
-    })
-    if not existing:
-        raise HTTPException(status_code=404, detail="对话不存在")
-
-    await mongo.conversations.update_one(
+    # 幂等删除：会话不存在或已删除均视为成功，便于清理本地残留
+    result = await mongo.conversations.update_one(
         {"id": conversation_id, "owner_id": owner_id},
         {"$set": {"deleted_at": utcnow()}}
     )
     return {"ok": True, "message": "对话已删除"}
+
+
+@router.delete("/{conversation_id}/messages")
+async def clear_conversation_messages(
+    conversation_id: str,
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+):
+    """清空会话消息（会话本身保留）——与前端"清空当前会话"联动，避免刷新后消息回读。"""
+    mongo = mongo_from(request)
+    owner_id = current_user["user_id"]
+    result = await mongo.conversations.update_one(
+        {"id": conversation_id, "owner_id": owner_id, "deleted_at": {"$exists": False}},
+        {"$set": {"messages": [], "updated_at": utcnow()}, "$inc": {"version": 1}},
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="conversation not found")
+    return {"ok": True, "message": "会话消息已清空"}

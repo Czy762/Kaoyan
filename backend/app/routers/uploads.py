@@ -1,18 +1,23 @@
-"""Authenticated multimodal upload and transcription endpoints."""
+"""Authenticated multimodal upload and transcription endpoints.
+
+考研主题下仅保留两类能力：
+- 题目图片上传（kind=question），供问答大厅引用
+- 语音转写（/transcriptions），支持语音提问
+"""
 from __future__ import annotations
 
 import base64
 import logging
-import tempfile
 from pathlib import Path
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 
 from ..core.config import settings
 from ..multimodal.models import ChatMessage, ContentPart
 from .auth import get_current_user
-from .runtime_common import mongo_from, new_id, require_owned_profile, services_from, utcnow
+from .runtime_common import mongo_from, new_id, services_from, utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +27,49 @@ IMAGE_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 AUDIO_MIME_TYPES = {
     "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4", "audio/m4a", "audio/webm", "audio/ogg"
 }
+
+
+def _dashscope_native_base() -> str:
+    """从 OpenAI 兼容 base 推导 DashScope 原生 API 根地址；非 DashScope 返回空串。"""
+    base = settings.MULTIMODAL_API_BASE or ""
+    if "dashscope" not in base:
+        return ""
+    return base.split("/compatible-mode")[0].rstrip("/")
+
+
+async def _dashscope_native_transcribe(data: bytes, fmt: str) -> str:
+    """DashScope 原生多模态语音转写（qwen-omni 音频 base64 直传）。"""
+    root = _dashscope_native_base()
+    if not root or not settings.MULTIMODAL_API_KEY or not settings.MULTIMODAL_MODEL:
+        return ""
+    b64 = base64.b64encode(data).decode("ascii")
+    payload = {
+        "model": settings.MULTIMODAL_MODEL,
+        "input": {
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"text": "请逐字转写这段音频，只输出转写文字。"},
+                    {"audio": f"data:audio/{fmt};base64,{b64}"},
+                ],
+            }]
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=90) as client:
+            resp = await client.post(
+                f"{root}/api/v1/services/aigc/multimodal-generation/generation",
+                json=payload,
+                headers={"Authorization": f"Bearer {settings.MULTIMODAL_API_KEY}"},
+            )
+            resp.raise_for_status()
+            out = resp.json().get("output", {}).get("choices", [{}])[0].get("message", {}).get("content") or []
+            if isinstance(out, list) and out:
+                return str(out[0].get("text", "")).strip()
+            return str(out).strip()
+    except Exception as exc:
+        logger.warning("DashScope native transcription failed: %s", exc)
+        return ""
 
 
 async def _read_limited(file: UploadFile, allowed: set[str]) -> bytes:
@@ -36,79 +84,42 @@ async def _read_limited(file: UploadFile, allowed: set[str]) -> bytes:
     return data
 
 
-def _data_url(mime: str, data: bytes) -> str:
-    return f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
 
 @router.post("")
 async def upload_image(
     request: Request,
     file: UploadFile = File(...),
-    kind: Literal["food", "medical_report", "question"] = Form(...),
-    profile_id: str = Form(...),
+    kind: Literal["question"] = Form("question"),
     current_user: dict = Depends(get_current_user),
 ):
-    services = services_from(request)
+    """上传题目图片（考研问答场景），保存图片数据供后续引用。"""
     mongo = mongo_from(request)
     owner_id = current_user["user_id"]
-    await require_owned_profile(mongo, profile_id, owner_id)
     data = await _read_limited(file, IMAGE_MIME_TYPES)
-    suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[file.content_type]
     path: Path | None = None
     try:
-        upload_dir = Path(settings.UPLOAD_DIR)
-        if not upload_dir.exists():
-            upload_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=str(upload_dir), suffix=suffix, delete=False) as handle:
-            handle.write(data)
-            path = Path(handle.name)
-        image_url = _data_url(file.content_type or "image/jpeg", data)
         upload_id = new_id("upload")
-        
-        result = {}
-        confirmations = []
-        
-        if services.multimodal_analyzer is not None and kind != "question":
-            try:
-                if kind == "food":
-                    analysis = await services.multimodal_analyzer.analyze_food_image(image_url)
-                    result = analysis.model_dump(mode="json")
-                    if analysis.needs_confirmation:
-                        confirmations.append({"field": "food", "prompt": analysis.clarification or "请确认图片中的食物"})
-                else:
-                    analysis = await services.multimodal_analyzer.extract_medical_report(image_url)
-                    result = analysis.model_dump(mode="json")
-                    confirmations = [
-                        {"field": field, "prompt": f"请确认体检指标 {field} 的数值与单位"}
-                        for field in analysis.unresolved_fields
-                    ]
-                    if not analysis.needs_confirmation:
-                        await mongo.medical_reports.insert_one({
-                            "id": new_id("medical"), "upload_id": upload_id, "owner_id": owner_id,
-                            "profile_id": profile_id, "metrics": result.get("metrics", {}),
-                            "scope": "dietary_analysis_only", "created_at": utcnow(),
-                        })
-            except Exception as exc:
-                logger.warning("Multimodal analysis failed: %s", exc)
-                result = {"error": "ai_service_unavailable", "note": "AI 服务暂时不可用，请检查配置"}
-                confirmations = []
-        else:
-            result = {"error": "multimodal_model_unavailable", "note": "请确认 AI 服务已启动并配置正确的 API 地址"}
-        
+        ext = Path(file.filename or "upload.jpg").suffix.lower() or ".jpg"
+        # 图片写入 UPLOAD_DIR/images（/uploads 静态目录已挂载），避免大 base64 撑爆 MongoDB 单文档 16MB 上限
+        images_dir = Path(settings.UPLOAD_DIR) / "images"
+        if not images_dir.exists():
+            images_dir.mkdir(parents=True, exist_ok=True)
+        path = images_dir / f"{upload_id}{ext}"
+        path.write_bytes(data)
+        image_url = f"/uploads/images/{path.name}"
+
         await mongo.uploads.insert_one({
-            "id": upload_id, "owner_id": owner_id, "profile_id": profile_id, "kind": kind,
+            "id": upload_id, "owner_id": owner_id, "kind": kind,
             "filename": Path(file.filename or "upload").name, "mime_type": file.content_type,
-            "size_bytes": len(data), "image_data_url": image_url, "result": result, "confirmations": confirmations,
+            "size_bytes": len(data), "image_url": image_url,
             "created_at": utcnow(),
         })
         return {
-            "id": upload_id, "kind": kind, "profile_id": profile_id, "result": result,
-            "confirmations": confirmations,
-            "medical_scope": "仅用于饮食分析，不构成诊断、处方或用药建议" if kind == "medical_report" else None,
+            "id": upload_id, "kind": kind, "image_url": image_url,
+            "message": "题目图片已上传，可发送给助手解答",
         }
     finally:
-        if path is not None:
-            path.unlink(missing_ok=True)
         await file.close()
 
 
@@ -122,9 +133,15 @@ async def transcribe_audio(
     data = await _read_limited(file, AUDIO_MIME_TYPES)
     transcript = ""
     source = "multimodal"
+    fmt = Path(file.filename or "audio.wav").suffix.lstrip(".") or "wav"
     try:
-        if services.model_client is not None:
-            fmt = Path(file.filename or "audio.wav").suffix.lstrip(".") or "wav"
+        # 1) DashScope 原生多模态转写（qwen-omni 音频 base64，兼容端点不支持 input_audio）
+        if settings.MULTIMODAL_API_KEY and "dashscope" in (settings.MULTIMODAL_API_BASE or ""):
+            transcript = await _dashscope_native_transcribe(data, fmt)
+            if transcript:
+                source = "dashscope-native"
+        # 2) 通用 OpenAI 兼容 input_audio（非 DashScope 供应商或原生转写未命中）
+        if not transcript and services.model_client is not None:
             parts = [ContentPart(type="text", text="请逐字转写这段音频，只输出转写文字。"), ContentPart(
                 type="input_audio", data=base64.b64encode(data).decode("ascii"), media_type=fmt,
             )]

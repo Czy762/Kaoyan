@@ -1,0 +1,182 @@
+/* 全局样式 —— 中国红 × 金榜书卷主题（与 Web 端一致）
+   primary #C23B2E / hover #A93226 / dark #A22E23
+   accent 金 #D4A24C · sage #B98F4A
+   背景米纸 #FAF5F0 渐变 · 文字 #3B2F28/#635448/#93816F/#B5A596
+   边框 #F0E1D8 / #E2C8BA · 阴影 rgba(59,47,40,…) */
+page {
+  background: #FAF5F0;
+  background-image: linear-gradient(180deg, #FBF3EE 0%, #FAF6F1 45%, #F6EFE8 100%);
+  background-attachment: fixed;
+  font-size: 28rpx;
+  color: #3B2F28;
+  line-height: 1.6;
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+view, text, scroll-view, input, textarea, button, rich-text {
+  box-sizing: border-box;
+}
+
+.page {
+  min-height: 100vh;
+  padding: 24rpx 32rpx 48rpx;
+}
+
+.card {
+  background: #FFFFFF;
+  border-radius: 20rpx;
+  border: 1rpx solid #F0E1D8;
+  padding: 28rpx;
+  margin-bottom: 24rpx;
+  box-shadow: 0 4rpx 20rpx rgba(59, 47, 40, 0.06);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #C23B2E 0%, #A93226 100%);
+  color: #FFFFFF;
+  border-radius: 20rpx;
+  font-size: 30rpx;
+  line-height: 2.4;
+  font-weight: 500;
+  box-shadow: 0 6rpx 16rpx rgba(194, 59, 46, 0.28);
+}
+.btn-primary::after {
+  border: none;
+}
+
+.btn-plain {
+  background: #FFFFFF;
+  color: #C23B2E;
+  border: 2rpx solid #C23B2E;
+  border-radius: 20rpx;
+  font-size: 30rpx;
+  line-height: 2.3;
+  font-weight: 500;
+}
+.btn-plain::after {
+  border: none;
+}
+
+.btn-disabled {
+  opacity: 0.6;
+}
+
+.btn-danger {
+  background: #FFF1F1;
+  color: #D64541;
+  border: 2rpx solid #E5B5B2;
+  border-radius: 20rpx;
+  font-size: 28rpx;
+  line-height: 2.2;
+}
+.btn-danger::after {
+  border: none;
+}
+
+.empty {
+  text-align: center;
+  color: #93816F;
+  padding: 80rpx 0;
+  font-size: 26rpx;
+}
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3B2F28;
+  margin: 32rpx 4rpx 18rpx;
+  padding-left: 18rpx;
+  border-left: 8rpx solid #D4A24C;
+  border-radius: 4rpx;
+}
+
+.muted {
+  color: #93816F;
+  font-size: 24rpx;
+}
+
+.tag {
+  display: inline-block;
+  padding: 4rpx 20rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  background: #FCF2EF;
+  color: #C23B2E;
+  margin-right: 12rpx;
+}
+
+.tag-gray {
+  background: #F6EEE7;
+  color: #635448;
+}
+
+/* 遮罩层与弹窗（通用） */
+.mask {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(59, 47, 40, 0.5);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal {
+  width: 85%;
+  max-height: 82vh;
+  background: #FFFFFF;
+  border-radius: 28rpx;
+  border: 1rpx solid #F0E1D8;
+  padding: 32rpx;
+  overflow-y: auto;
+  box-shadow: 0 16rpx 48rpx rgba(59, 47, 40, 0.10);
+}
+
+.modal-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #3B2F28;
+  margin-bottom: 28rpx;
+  text-align: center;
+}
+
+.modal-field {
+  margin-bottom: 24rpx;
+}
+
+.modal-label {
+  display: block;
+  font-size: 26rpx;
+  color: #635448;
+  margin-bottom: 10rpx;
+}
+
+.modal-input {
+  background: #F6EEE7;
+  border: 2rpx solid #E2C8BA;
+  border-radius: 16rpx;
+  padding: 16rpx 20rpx;
+  width: 100%;
+  font-size: 28rpx;
+  color: #3B2F28;
+  box-sizing: border-box;
+}
+
+.modal-input.area {
+  min-height: 120rpx;
+}
+
+.modal-btns {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 24rpx;
+}
+
+.modal-btns button {
+  margin-left: 20rpx;
+}

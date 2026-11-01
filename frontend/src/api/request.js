@@ -19,6 +19,10 @@ request.interceptors.request.use((config) => {
 request.interceptors.response.use(
   response => response.data,
   error => {
+    // 用户主动取消（AbortController）不视为错误，不弹全局错误提示
+    if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
+      return Promise.reject(error)
+    }
     const status = error.response?.status
     const detail = error.response?.data?.detail
 

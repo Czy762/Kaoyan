@@ -1,0 +1,88 @@
+<view class="page">
+  <button class="btn-primary add-btn" bindtap="openGen">＋ 生成新计划</button>
+
+  <view class="card plan" wx:for="{{plans}}" wx:key="id" bindtap="openDetail" data-id="{{item.id}}">
+    <view class="plan-head">
+      <view class="plan-title">{{item.title}}</view>
+      <text class="plan-date muted">{{item.created_at}}</text>
+    </view>
+    <view class="plan-meta muted">{{item.subjects}} · 每天 {{item.daily_hours}} 小时 · {{item.task_count}} 项任务</view>
+    <view class="progress-bar">
+      <view class="progress-inner" style="width: {{item.progress}}%"></view>
+    </view>
+    <view class="plan-progress muted">已完成 {{item.progress}}%</view>
+  </view>
+
+  <view class="empty" wx:if="{{!loading && !plans.length}}">还没有备考计划，点击上方按钮生成一份吧</view>
+
+  <!-- 生成计划弹窗 -->
+  <view class="mask" wx:if="{{showGen}}" bindtap="closeGen">
+    <view class="modal" catchtap="">
+      <view class="modal-title">{{preview ? '计划预览' : '生成备考计划'}}</view>
+
+      <block wx:if="{{!preview}}">
+        <view class="modal-field">
+          <text class="modal-label">科目（可多选）</text>
+          <view class="chips">
+            <view
+              class="chip {{item.checked ? 'chip-on' : ''}}"
+              wx:for="{{subjectChips}}"
+              wx:key="name"
+              bindtap="toggleSubject"
+              data-subject="{{item.name}}"
+            >{{item.name}}</view>
+          </view>
+        </view>
+        <view class="modal-field">
+          <text class="modal-label">每天学习时长（小时）</text>
+          <input class="modal-input" type="digit" value="{{dailyHours}}" bindinput="onHoursInput" />
+        </view>
+        <button class="btn-primary" bindtap="generate" disabled="{{generating}}">生成计划</button>
+      </block>
+
+      <block wx:else>
+        <view class="preview-info muted">
+          共 {{preview.total}} 项任务 · 科目：{{previewLabel}} · 每天 {{preview.daily_hours}} 小时
+        </view>
+        <view class="preview-group" wx:for="{{previewGroups}}" wx:key="phase">
+          <view class="preview-phase">{{item.phase}}阶段（{{preview.phase_months[item.phase]}}个月）</view>
+          <view class="preview-task" wx:for="{{item.tasks}}" wx:for-item="task" wx:key="key">
+            【{{task.subject}}】{{task.task}}
+          </view>
+        </view>
+        <view class="modal-btns">
+          <button class="btn-plain" size="mini" bindtap="closeGen">取消</button>
+          <button class="btn-primary" size="mini" bindtap="savePlan" disabled="{{saving}}">保存计划</button>
+        </view>
+      </block>
+    </view>
+  </view>
+
+  <!-- 计划详情弹窗 -->
+  <view class="mask" wx:if="{{detail}}" bindtap="closeDetail">
+    <view class="modal" catchtap="">
+      <view class="modal-title">{{detail.title}}</view>
+      <view class="preview-info muted">
+        {{detail.detailLabel}} · 每天 {{detail.daily_hours}} 小时 · 进度 {{detail.progress}}%
+      </view>
+      <view class="preview-group" wx:for="{{detailGroups}}" wx:key="phase">
+        <view class="preview-phase">{{item.phase}}阶段</view>
+        <view
+          class="preview-task task-toggle {{task.done ? 'task-done' : ''}}"
+          wx:for="{{item.tasks}}"
+          wx:for-item="task"
+          wx:key="key"
+          bindtap="toggleTask"
+          data-index="{{task.gidx}}"
+        >
+          <text>{{task.done ? '✓' : '○'}}</text>
+          <text class="task-text">【{{task.subject}}】{{task.task}}</text>
+        </view>
+      </view>
+      <view class="modal-btns">
+        <button class="btn-plain" size="mini" bindtap="closeDetail">关闭</button>
+        <button class="btn-danger" size="mini" bindtap="removePlan" data-id="{{detail.id}}">删除</button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -18,7 +18,7 @@ chmod +x deploy.sh
 
 ## 部署选项
 
-### 使用阿里云 API（默认）
+### 使用云端模型 API（默认）
 ```powershell
 .\deploy.ps1
 # 或
@@ -44,8 +44,8 @@ ollama pull qwen2.5:7b
 | MongoDB | 27017 | 数据库 |
 | Redis | 6379 | 缓存 |
 | Milvus | 19530 | 向量搜索 |
-| AI 服务 (本地) | 11434 | Ollama |
-| AI 服务 (云端) | - | 阿里云 DashScope |
+| 嵌入服务 (本地) | 9997 | 本地 bge-m3 embedding |
+| AI 服务 (云端) | - | Agnes API（对话 agnes-2.5-pro）+ 阿里云 DashScope（多模态 qwen3.5-omni-flash） |
 
 ## 常用命令
 
@@ -87,9 +87,11 @@ docker compose restart frontend
 ## 常见问题
 
 ### Q: 如何切换 AI 服务？
-A: 编辑 `.env` 文件，修改 `LLM_API_BASE` 和 `MULTIMODAL_API_BASE`：
-- 阿里云: `https://dashscope.aliyuncs.com/compatible-mode/v1`
-- 本地 Ollama: `http://localhost:11434/v1`
+A: 编辑 `.env` 文件（对话 / 多模态 / 嵌入三条通道独立配置）：
+- 对话（Agnes API）: `https://apihub.agnes-ai.com/v1`，模型 `agnes-2.5-pro`
+- 多模态（阿里云 DashScope）: `https://dashscope.aliyuncs.com/compatible-mode/v1`，模型 `qwen3.5-omni-flash`
+- 嵌入（本地 bge-m3，默认）: `http://embedding:9997/v1`，模型 `bge-m3`（宿主访问 `http://localhost:9997/v1`）
+- 本地 Ollama（可选）: `http://localhost:11434/v1`
 
 ### Q: 如何查看 AI 服务日志？
 A:

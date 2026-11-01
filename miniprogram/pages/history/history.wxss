@@ -1,0 +1,42 @@
+.conv {
+  display: flex;
+  align-items: center;
+}
+
+.conv-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.conv-title {
+  font-size: 28rpx;
+  color: #3B2F28;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-meta {
+  margin-top: 6rpx;
+}
+
+.conv-ops {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.conv-arrow {
+  color: #B5A596;
+  font-size: 40rpx;
+  margin: 0 12rpx;
+}
+
+.conv-del {
+  color: #D64541;
+  font-size: 24rpx;
+  padding: 8rpx 16rpx;
+  border: 2rpx solid #E5B5B2;
+  background: #FFF1F1;
+  border-radius: 999rpx;
+}

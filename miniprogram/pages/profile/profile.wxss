@@ -1,0 +1,62 @@
+.user-card {
+  display: flex;
+  align-items: center;
+  background: linear-gradient(135deg, #C23B2E 0%, #A22E23 100%);
+  color: #FFFFFF;
+  border: none;
+  box-shadow: 0 8rpx 24rpx rgba(194, 59, 46, 0.28);
+}
+
+.avatar {
+  width: 110rpx;
+  height: 110rpx;
+  line-height: 110rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #D4A24C, #C23B2E);
+  font-size: 48rpx;
+  font-weight: 600;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 4rpx rgba(255, 255, 255, 0.22);
+}
+
+.user-name {
+  font-size: 36rpx;
+  font-weight: 600;
+}
+
+.user-meta {
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 8rpx;
+}
+
+.menu {
+  padding: 8rpx 28rpx;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28rpx 8rpx;
+  font-size: 30rpx;
+  color: #3B2F28;
+  border-bottom: 1rpx solid #F0E1D8;
+}
+
+.menu-item:last-child {
+  border-bottom: none;
+}
+
+.arrow {
+  color: #B5A596;
+  font-size: 36rpx;
+}
+
+.logout-btn {
+  margin-top: 40rpx;
+  color: #D64541;
+  border-color: #E5B5B2;
+  background: #FFFFFF;
+}

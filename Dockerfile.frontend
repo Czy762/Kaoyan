@@ -2,8 +2,8 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-# 安装 pnpm
-RUN npm install -g pnpm
+# 启用 corepack 提供 pnpm（版本与本地一致，保证锁文件可复现）
+RUN corepack enable
 
 # 设置国内镜像（加速）
 RUN pnpm config set registry https://registry.npmmirror.com
@@ -11,8 +11,8 @@ RUN pnpm config set registry https://registry.npmmirror.com
 # 先复制依赖清单以利用 Docker 缓存
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 
-# 安装依赖
-RUN pnpm install --ignore-scripts
+# 安装依赖（锁定版本，与本地 pnpm 依赖图一致）
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # 复制全部前端源码
 COPY frontend/ .

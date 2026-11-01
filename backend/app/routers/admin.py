@@ -1,4 +1,4 @@
-"""Admin router: user management, global profile access, audit logs, compliance, performance."""
+"""Admin router: user management, audit logs, performance metrics."""
 from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 from datetime import datetime, timedelta, timezone
@@ -6,13 +6,12 @@ import json
 import logging
 import uuid
 
-from ..core.config import settings
 from ..core.mongo_db import get_mongo
 from ..core.security import get_password_hash
 from ..schemas import (
     UserAdminOut, FreezeUserRequest, ResetPasswordRequest,
     AuditLogFilter, AuditLogResponse, AuditLogEntry,
-    ProfileOut, PerformanceMetrics, UserInfoOut,
+    PerformanceMetrics, UserInfoOut,
 )
 from .auth import require_admin
 from .runtime_common import mongo_from, utcnow
@@ -93,63 +92,6 @@ async def delete_user(
     return {"ok": True}
 
 
-@router.get("/profiles", response_model=dict)
-async def list_all_profiles(
-    owner_id: str = Query(""),
-    keyword: str = Query(""),
-    page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
-    _admin: dict = Depends(require_admin),
-):
-    mongo = await get_mongo().__anext__()
-    where: dict = {}
-    if owner_id:
-        where["owner_id"] = owner_id
-    if keyword:
-        where["$or"] = [
-            {"name": {"$regex": keyword, "$options": "i"}},
-            {"owner_id": {"$regex": keyword, "$options": "i"}},
-        ]
-    
-    total = await mongo.profiles.count_documents(where)
-    skip = (page - 1) * page_size
-    cursor = mongo.profiles.find(where).sort("updated_at", -1).skip(skip).limit(page_size)
-    profiles = [await _profile_doc_to_out(doc) async for doc in cursor]
-    
-    return {"items": profiles, "total": total, "page": page, "page_size": page_size}
-
-
-@router.post("/profiles/import")
-async def import_profiles(body: dict, _admin: dict = Depends(require_admin)):
-    mongo = await get_mongo().__anext__()
-    profiles = body.get("profiles", [])
-    count = 0
-    for p in profiles:
-        pid = p.get("id", f"profile-{uuid.uuid4().hex[:8]}")
-        # Check if exists
-        existing = await mongo.profiles.find_one({"id": pid})
-        if existing:
-            await mongo.profiles.update_one({"id": pid}, {"$set": {**p, "updated_at": utcnow()}})
-        else:
-            p["id"] = pid
-            p["created_at"] = utcnow()
-            p["updated_at"] = utcnow()
-            await mongo.profiles.insert_one(p)
-        count += 1
-    await _log_audit(_admin, "info", "admin_action", f"批量导入{count}个用户档案", "")
-    return {"ok": True, "count": count}
-
-
-@router.delete("/profiles/{profile_id}")
-async def delete_profile(
-    profile_id: str,
-    _admin: dict = Depends(require_admin),
-):
-    mongo = await get_mongo().__anext__()
-    await mongo.profiles.delete_one({"id": profile_id})
-    return {"ok": True}
-
-
 @router.get("/audit-logs", response_model=AuditLogResponse)
 async def list_audit_logs(
     level: str = Query(""),
@@ -223,37 +165,105 @@ async def get_performance_metrics(_admin: dict = Depends(require_admin)):
     )
 
 
-@router.get("/meal-plans/{plan_id}/check-compliance")
-async def check_plan_compliance(
-    plan_id: str,
-    _admin: dict = Depends(require_admin),
-):
+@router.get("/overview")
+async def get_admin_overview(_admin: dict = Depends(require_admin)):
+    """看板聚合数据：核心计数 + 全局提问方向分布 + 近 7 天提问趋势 + 今日动态（全部真实统计）。"""
     mongo = await get_mongo().__anext__()
-    plan = await mongo.meal_plans.find_one({"id": plan_id})
-    if not plan:
-        raise HTTPException(status_code=404, detail="plan not found")
-    
-    # Simple compliance check
-    dishes = plan.get("dishes", [])
-    blacklist = plan.get("blacklist_applied", [])
-    issues = []
-    for dish in dishes:
-        for allergen in blacklist:
-            if allergen.lower() in str(dish.get("ingredients", [])).lower():
-                issues.append(f"菜品 {dish.get('name')} 含禁食成分: {allergen}")
-    
-    return {"plan_id": plan_id, "issues": issues, "compliant": len(issues) == 0}
+    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
 
+    total_users = await mongo.users.count_documents({"role": "user"})
+    total_docs = await mongo.knowledge_documents.count_documents({})
+    total_conversations = await mongo.conversations.count_documents({"deleted_at": None})
 
-@router.get("/conflict-cases")
-async def get_conflict_cases(_admin: dict = Depends(require_admin)):
-    mongo = await get_mongo().__anext__()
-    # Find sessions with conflict keywords
-    cursor = mongo.sessions_log.find(
-        {"$or": [{"response": {"$regex": "矛盾"}}, {"response": {"$regex": "冲突"}}]}
-    ).sort("id", -1).limit(50)
-    cases = [await _audit_doc_to_out(doc) async for doc in cursor]
-    return {"items": cases, "total": len(cases)}
+    # 知识库分类分布
+    doc_dist: list[dict] = []
+    async for d in mongo.knowledge_documents.aggregate([
+        {"$group": {"_id": "$category", "n": {"$sum": 1}}},
+        {"$sort": {"n": -1}},
+    ]):
+        doc_dist.append({"name": str(d["_id"] or "通用"), "value": d["n"]})
+
+    # 提问方向分类（关键词规则，全局统计）
+    _TOPIC_RULES = [
+        ("政治", ("政治", "马原", "毛中特", "史纲", "思修", "时政", "肖秀荣")),
+        ("英语", ("英语", "单词", "词汇", "语法", "长难句", "阅读", "作文", "翻译", "完形")),
+        ("数学", ("数学", "高数", "高等数学", "线代", "线性代数", "概率", "极限", "导数", "积分", "泰勒", "矩阵")),
+        ("专业课", ("专业课", "408", "数据结构", "操作系统", "计算机网络", "组成原理", "计组")),
+        ("院校规划", ("学校", "院校", "择校", "报录比", "复试", "调剂", "分数线", "专业方向", "推荐学校", "考研方向")),
+        ("复习方法", ("复习", "计划", "时间安排", "方法", "背书", "刷题", "资料", "怎么学", "如何")),
+    ]
+
+    def _classify(text: str) -> str:
+        for name, kws in _TOPIC_RULES:
+            if any(k in text for k in kws):
+                return name
+        return "其他"
+
+    topic_count: dict[str, int] = {}
+    total_questions = 0
+    async for conv in mongo.conversations.find(
+        {"messages": {"$exists": True}, "deleted_at": None}, {"messages": 1}
+    ):
+        for m in conv.get("messages", []):
+            if m.get("role") != "user":
+                continue
+            total_questions += 1
+            content = m.get("content")
+            text = ""
+            if isinstance(content, str):
+                text = content
+            elif isinstance(content, list):
+                text = "".join(str(p.get("text", "")) for p in content if isinstance(p, dict) and p.get("text"))
+            topic = _classify(text[:200])
+            topic_count[topic] = topic_count.get(topic, 0) + 1
+    question_topic_dist = [{"name": k, "value": v} for k, v in topic_count.items()]
+
+    # 近 7 天提问趋势（按天）
+    days_start = (datetime.now(timezone.utc) - timedelta(days=6)).replace(hour=0, minute=0, second=0, microsecond=0)
+    daily: dict[str, int] = {}
+    async for d in mongo.conversations.aggregate([
+        {"$unwind": "$messages"},
+        {"$match": {"messages.role": "user", "messages.created_at": {"$gte": days_start}}},
+        {"$group": {"_id": {"$dateToString": {"format": "%m-%d", "date": "$messages.created_at"}}, "n": {"$sum": 1}}},
+    ]):
+        daily[str(d["_id"])] = d["n"]
+    trend: list[dict] = []
+    for i in range(6, -1, -1):
+        day = (datetime.now(timezone.utc) - timedelta(days=i))
+        key = day.strftime("%m-%d")
+        trend.append({"date": key, "value": daily.get(key, 0)})
+
+    today_conversations = await mongo.conversations.count_documents(
+        {"created_at": {"$gte": today_start}, "deleted_at": None}
+    )
+    today_docs = await mongo.knowledge_documents.count_documents({"created_at": {"$gte": today_start}})
+    today_questions = 0
+    async for conv in mongo.conversations.find(
+        {"messages.created_at": {"$gte": today_start}, "deleted_at": None}, {"messages": 1}
+    ):
+        for m in conv.get("messages", []):
+            if m.get("role") != "user" or not m.get("created_at"):
+                continue
+            created = m["created_at"]
+            if isinstance(created, datetime) and created.tzinfo is None:
+                created = created.replace(tzinfo=timezone.utc)
+            if created >= today_start:
+                today_questions += 1
+
+    return {
+        "total_users": total_users,
+        "total_docs": total_docs,
+        "total_conversations": total_conversations,
+        "total_questions": total_questions,
+        "doc_dist": doc_dist,
+        "question_topic_dist": question_topic_dist,
+        "daily_trend": trend,
+        "today": {
+            "conversations": today_conversations,
+            "questions": today_questions,
+            "docs": today_docs,
+        },
+    }
 
 
 async def _log_audit(admin: dict, level: str, category: str, message: str, detail: str):
@@ -289,25 +299,6 @@ async def _user_doc_to_out(doc: dict) -> UserAdminOut:
     )
 
 
-async def _profile_doc_to_out(doc: dict) -> ProfileOut:
-    return ProfileOut(
-        id=doc["id"],
-        owner_id=doc["owner_id"],
-        name=doc["name"],
-        age=doc.get("age"),
-        sex=doc.get("sex"),
-        height_cm=doc.get("height_cm"),
-        weight_kg=doc.get("weight_kg"),
-        bmi=doc.get("bmi"),
-        indicators=doc.get("indicators", {}),
-        chronic=doc.get("chronic", []),
-        allergens=doc.get("allergens", []),
-        preferences=doc.get("preferences", {}),
-        nutrition_goals=doc.get("nutrition_goals", {}),
-        updated_at=doc.get("updated_at"),
-    )
-
-
 async def _audit_doc_to_out(doc: dict) -> AuditLogEntry:
     return AuditLogEntry(
         id=doc.get("id"),
@@ -316,5 +307,5 @@ async def _audit_doc_to_out(doc: dict) -> AuditLogEntry:
         category=doc.get("category"),
         message=doc.get("message"),
         detail=doc.get("detail"),
-        created_at=doc.get("created_at"),
+        created_at=_fmt_ts(doc.get("created_at")),
     )

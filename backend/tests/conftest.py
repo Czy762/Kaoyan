@@ -1,4 +1,4 @@
-"""Deterministic application fixtures for migration-phase contract tests."""
+"""Deterministic application fixtures for contract tests."""
 from __future__ import annotations
 
 import os
@@ -13,9 +13,7 @@ from httpx import ASGITransport, AsyncClient
 
 
 _TEST_ENVIRONMENT = {
-    "SQLITE_PATH": ":memory:",
     "REDIS_HOST": "",
-    "FAISS_INDEX_PATH": "./.pytest-faiss",
     "OPENAI_API_KEY": "",
     "TESTING": "1",
 }

@@ -19,25 +19,58 @@
       <div class="today-plan" aria-labelledby="phase-title">
         <div class="panel-heading">
           <div>
-            <span>备考阶段</span>
-            <h2 id="phase-title">基础 → 强化 → 冲刺</h2>
+            <span>备考进度</span>
+            <h2 id="phase-title">{{ latestPlan ? latestPlan.title : '基础 → 强化 → 冲刺' }}</h2>
           </div>
           <el-icon aria-hidden="true"><Calendar /></el-icon>
         </div>
-        <ol>
-          <li>
-            <span class="step-icon"><el-icon><Notebook /></el-icon></span>
-            <div><strong>基础阶段</strong><p>通读教材、搭建知识框架、整理公式与概念。</p></div>
-          </li>
-          <li>
-            <span class="step-icon"><el-icon><EditPen /></el-icon></span>
-            <div><strong>强化阶段</strong><p>专项刷题、吃透真题、建立错题本。</p></div>
-          </li>
-          <li>
-            <span class="step-icon"><el-icon><Timer /></el-icon></span>
-            <div><strong>冲刺阶段</strong><p>限时套卷模拟、背诵高频考点、复盘错题。</p></div>
-          </li>
-        </ol>
+
+        <template v-if="latestPlan">
+          <div class="plan-progress">
+            <div class="progress-label">
+              <span>整体进度</span>
+              <strong>{{ latestPlan.progress }}%</strong>
+            </div>
+            <el-progress :percentage="latestPlan.progress || 0" :stroke-width="10" :show-text="false" />
+            <p class="plan-sub">每日 {{ latestPlan.daily_hours }} 小时 · {{ (latestPlan.subjects || []).join(' / ') }}</p>
+          </div>
+          <ol class="phase-list">
+            <li v-for="stat in phaseStats" :key="stat.phase">
+              <span class="step-icon" :class="{ done: stat.done === stat.total && stat.total > 0 }">
+                <el-icon><Notebook /></el-icon>
+              </span>
+              <div>
+                <strong>{{ stat.phase }}阶段</strong>
+                <p>已完成 {{ stat.done }} / {{ stat.total }} 项任务</p>
+              </div>
+            </li>
+          </ol>
+          <div class="plan-meta">
+            <span>待复习错题 <b>{{ reviewCount }}</b> 道</span>
+            <el-button size="small" type="primary" plain @click="router.push('/front/study-plan')">查看计划</el-button>
+          </div>
+        </template>
+
+        <template v-else>
+          <ol>
+            <li>
+              <span class="step-icon"><el-icon><Notebook /></el-icon></span>
+              <div><strong>基础阶段</strong><p>通读教材、搭建知识框架、整理公式与概念。</p></div>
+            </li>
+            <li>
+              <span class="step-icon"><el-icon><EditPen /></el-icon></span>
+              <div><strong>强化阶段</strong><p>专项刷题、吃透真题、建立错题本。</p></div>
+            </li>
+            <li>
+              <span class="step-icon"><el-icon><Timer /></el-icon></span>
+              <div><strong>冲刺阶段</strong><p>限时套卷模拟、背诵高频考点、复盘错题。</p></div>
+            </li>
+          </ol>
+          <div class="plan-meta">
+            <span>还没有学习计划</span>
+            <el-button size="small" type="primary" plain @click="router.push('/front/study-plan')">去制定计划</el-button>
+          </div>
+        </template>
       </div>
     </section>
 
@@ -92,7 +125,7 @@
 </template>
 
 <script setup>
-import { markRaw } from 'vue'
+import { ref, computed, markRaw, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Reading,
@@ -105,8 +138,48 @@ import {
   Timer,
   ArrowRight
 } from '@element-plus/icons-vue'
+import studyPlanApi from '@/api/studyPlan'
+import wrongBookApi from '@/api/wrongBook'
 
 const router = useRouter()
+
+const latestPlan = ref(null)
+const reviewCount = ref(0)
+
+const phaseStats = computed(() => {
+  const tasks = latestPlan.value?.tasks || []
+  if (!tasks.length) return []
+  const groups = {}
+  for (const task of tasks) {
+    const phase = task.phase || '基础'
+    ;(groups[phase] ||= []).push(task)
+  }
+  return Object.entries(groups).map(([phase, list]) => ({
+    phase,
+    done: list.filter(t => t.done).length,
+    total: list.length
+  }))
+})
+
+onMounted(async () => {
+  // 最近的学习计划 -> 首页进度
+  try {
+    const res = await studyPlanApi.list({ page: 1, page_size: 1 })
+    latestPlan.value = (res.items || [])[0] || null
+  } catch {
+    latestPlan.value = null
+  }
+  // 待复习错题数（复习中 + 未掌握）
+  try {
+    const [reviewing, unmastered] = await Promise.all([
+      wrongBookApi.list({ status: '复习中', page_size: 1 }),
+      wrongBookApi.list({ status: '未掌握', page_size: 1 })
+    ])
+    reviewCount.value = (reviewing.total || 0) + (unmastered.total || 0)
+  } catch {
+    reviewCount.value = 0
+  }
+})
 
 const features = [
   {
@@ -132,17 +205,10 @@ const features = [
   },
   {
     key: 'exercise',
-    title: '真题刷题',
-    desc: '按科目浏览真题资料，拍题问解析。',
+    title: '我的题目本',
+    desc: '上传自己的题目、练习判分、错题复习，统一管理。',
     icon: markRaw(EditPen),
     path: '/front/exercise'
-  },
-  {
-    key: 'wrongbook',
-    title: '错题本',
-    desc: '记录错题与错因，按复习节奏回看。',
-    icon: markRaw(Notebook),
-    path: '/front/wrong-book'
   }
 ]
 </script>
@@ -223,6 +289,21 @@ const features = [
 
 .panel-heading span { color: var(--color-text-secondary); font-size: 13px; }
 .panel-heading h2 { margin: 3px 0 0; color: var(--color-text-primary); font-size: 18px; }
+
+.plan-progress { padding: var(--space-4) 0 var(--space-2); }
+.progress-label { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; color: var(--color-text-secondary); font-size: 13px; }
+.progress-label strong { color: var(--color-primary-700); font-size: 20px; }
+.plan-sub { margin: 8px 0 0; color: var(--color-text-muted); font-size: 12px; }
+
+.phase-list { margin: var(--space-2) 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.phase-list li { display: flex; align-items: center; gap: var(--space-3); }
+.phase-list .step-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--color-primary-50); color: var(--color-primary-700); font-size: 17px; }
+.phase-list .step-icon.done { background: var(--color-success-soft); color: var(--color-success); }
+.phase-list strong { color: var(--color-text-primary); font-size: 14px; }
+.phase-list p { margin: 2px 0 0; color: var(--color-text-secondary); font-size: 12px; }
+
+.plan-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px dashed var(--color-border); color: var(--color-text-secondary); font-size: 13px; }
+.plan-meta b { color: var(--color-primary-700); font-size: 16px; }
 .panel-heading > .el-icon { width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--color-primary-100); color: var(--color-primary-700); font-size: 22px; }
 
 .today-plan ol { display: grid; gap: var(--space-4); margin: var(--space-4) 0 0; list-style: none; }

@@ -1,12 +1,12 @@
-# RAG-Kaoyan 考研学习助手（毕设改造中）
+# RAG-Kaoyan 考研学习助手
 
-> 由 RAG-ShanShi 个性化膳食规划系统改造而来，技术架构整体复用：
+> 基于 RAG 与多智能体编排的考研学习助手，技术栈：
 > FastAPI + Vue 3 + MongoDB + Milvus + 多智能体 RAG。
-> 当前进度：**阶段 1（数据层）** 已完成。
+> 已支持：知识库答疑（证据可溯源）、真题讲解、备考规划、错题本、在线练习。
 
 ## 考研数据导入（阶段 1）
 
-把你的考研资料放进 `data/kaoyan/<科目>/`（支持 PDF / Word / TXT / Markdown），然后在 backend 容器内执行：
+仓库已内置 4 科示例讲义（`data/kaoyan/数学 / 英语 / 政治 / 专业课`），可直接导入体验；也可把你的考研资料放进 `data/kaoyan/<科目>/`（支持 PDF / Word / TXT / Markdown），然后在 backend 容器内执行：
 
 ```powershell
 docker compose exec backend python /app/scripts/ingest_kaoyan_knowledge.py
@@ -19,7 +19,7 @@ docker compose exec backend python /app/scripts/ingest_kaoyan_knowledge.py
 
 ## 系统简介
 
-基于 RAG（检索增强生成）的 AI 膳食规划系统，支持图片识别、对话交互和个性化饮食方案生成。
+基于 RAG（检索增强生成）的考研学习助手，支持知识点答疑、真题讲解、备考规划、错题整理，以及基于自建考研资料库（政治 / 英语 / 数学 / 专业课）的证据可溯源问答。
 
 ## 一键部署
 
@@ -54,31 +54,32 @@ docker compose up -d
 
 ## AI 服务说明
 
-本项目使用**阿里云 DashScope API**（云端服务），无需本地部署 AI 模型：
+本项目采用「对话与多模态云端、嵌入本地」的模型架构：
 
-- **模型**: qwen3-omni-flash
-- **能力**: 支持文本对话和图片识别（多模态）
-- **配置**: 在 `.env` 文件中配置 API Key
+- **对话模型**: Agnes API（agnes-2.5-pro，OpenAI 兼容），负责文本问答、考点梳理、错题分析、学习规划
+- **多模态模型**: 阿里云 DashScope（qwen3.5-omni-flash），负责图片识别（多模态）与语音转写
+- **嵌入模型**: 本地 bge-m3（Docker 内 embedding 服务，OpenAI 兼容 :9997），负责知识文本向量化（检索）
+- **配置**: 在 `.env` 文件中配置对应 API Key
 
 ### API 配置
 
 编辑 `.env` 文件，确保以下配置正确：
 
 ```env
-# 阿里云 DashScope API
-OPENAI_API_KEY=your-api-key
-LLM_API_BASE=https://dashscope.aliyuncs.com/compatible-mode/v1
-LLM_MAIN_MODEL=qwen3-omni-flash
+# 对话模型（OpenAI 兼容，Agnes API）
+OPENAI_API_KEY=your-agnes-api-key
+LLM_API_BASE=https://apihub.agnes-ai.com/v1
+LLM_MAIN_MODEL=agnes-2.5-pro
 
-# 多模态配置
-MULTIMODAL_API_KEY=your-api-key
+# 多模态配置（阿里云 DashScope：图片识别 / 语音转写）
+MULTIMODAL_API_KEY=your-dashscope-api-key
 MULTIMODAL_API_BASE=https://dashscope.aliyuncs.com/compatible-mode/v1
-MULTIMODAL_MODEL=qwen3-omni-flash
+MULTIMODAL_MODEL=qwen3.5-omni-flash
 
-# 嵌入模型
-EMBEDDING_API_KEY=your-api-key
-EMBEDDING_API_BASE=https://dashscope.aliyuncs.com/compatible-mode/v1
-EMBEDDING_MODEL=BAAI/bge-m3
+# 嵌入模型（本地 bge-m3 embedding 服务）
+EMBEDDING_API_KEY=any
+EMBEDDING_API_BASE=http://embedding:9997/v1
+EMBEDDING_MODEL=bge-m3
 ```
 
 ## 常用命令
@@ -112,8 +113,8 @@ docker compose down -v
                             │
                             ├────▶   Milvus (向量检索)
                             │
-                            ├────▶  DashScope API
-                            │      (AI 服务)
+                            ├────▶  Agnes API + DashScope + 本地 bge-m3
+                            │      (AI 服务：对话 / 多模态 / 嵌入)
                             │
                             └────▶    MinIO (文件存储)
 ```
@@ -125,12 +126,12 @@ docker compose down -v
 - **数据库**: MongoDB (主数据库) + Redis (缓存)
 - **向量数据库**: Milvus (相似性检索)
 - **文件存储**: MinIO (对象存储)
-- **AI 服务**: 阿里云 DashScope (qwen3-omni-flash)
+- **AI 服务**: 对话 Agnes API（agnes-2.5-pro）；多模态 阿里云 DashScope（qwen3.5-omni-flash）；嵌入 本地 bge-m3
 
 ## 项目结构
 
 ```
-RAG-ShanShi-starter（re）/
+RAG-Kaoyan-starter（re）/
 ├── backend/               # 后端应用
 │   ├── app/
 │   │   ├── routers/      # API 路由
@@ -164,7 +165,7 @@ docker compose restart backend
 ### 问题 2：MongoDB 连接失败
 ```bash
 # 检查副本集状态
-docker exec -it shanshi-mongodb mongosh --eval "rs.status()"
+docker exec -it kaoyan-mongodb mongosh --eval "rs.status()"
 ```
 
 ### 问题 3：AI 服务不可用

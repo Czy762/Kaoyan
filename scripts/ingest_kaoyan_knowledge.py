@@ -33,10 +33,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(level
 logger = logging.getLogger(__name__)
 
 # 兼容两种运行路径：
-#  - 容器：/app 为 backend/app 挂载点（sys.path 加入 /app）
+#  - 容器：/app 为 backend/app 挂载点，包名是根目录下的 app（import app 需要 "/" 在 sys.path）
 #  - 本地：backend/app 与 backend 加入 sys.path
 _APP_DIR = Path(__file__).resolve().parent.parent / "backend" / "app"
-for _p in ("/app", str(_APP_DIR), str(_APP_DIR.parent)):
+for _p in ("/", "/app", str(_APP_DIR), str(_APP_DIR.parent)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 

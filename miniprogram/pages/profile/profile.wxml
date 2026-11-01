@@ -1,0 +1,53 @@
+<view class="page">
+  <!-- 用户卡 -->
+  <view class="card user-card">
+    <view class="avatar">{{avatarChar}}</view>
+    <view class="user-info">
+      <view class="user-name">{{user.display_name || '同学'}}</view>
+      <view class="user-meta muted">{{user.username || ''}}<text wx:if="{{user.role === 'admin'}}"> · 管理员</text></view>
+    </view>
+  </view>
+
+  <!-- 菜单 -->
+  <view class="card menu">
+    <view class="menu-item" bindtap="goWrongBook">
+      <text>我的错题本</text><text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="goStudyPlan">
+      <text>备考规划</text><text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="goKnowledge">
+      <text>知识库</text><text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="goHistory">
+      <text>历史会话</text><text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="openPwd">
+      <text>修改密码</text><text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="about">
+      <text>关于</text><text class="arrow">›</text>
+    </view>
+  </view>
+
+  <button class="btn-plain logout-btn" bindtap="logout">退出登录</button>
+
+  <!-- 修改密码弹窗 -->
+  <view class="mask" wx:if="{{showPwd}}" bindtap="closePwd">
+    <view class="modal" catchtap="">
+      <view class="modal-title">修改密码</view>
+      <view class="modal-field">
+        <text class="modal-label">原密码</text>
+        <input class="modal-input" password value="{{oldPassword}}" data-field="oldPassword" bindinput="onPwdInput" />
+      </view>
+      <view class="modal-field">
+        <text class="modal-label">新密码</text>
+        <input class="modal-input" password placeholder="至少6位，含字母和数字" value="{{newPassword}}" data-field="newPassword" bindinput="onPwdInput" />
+      </view>
+      <view class="modal-btns">
+        <button class="btn-plain" size="mini" bindtap="closePwd">取消</button>
+        <button class="btn-primary" size="mini" bindtap="submitPwd" disabled="{{submitting}}">确定</button>
+      </view>
+    </view>
+  </view>
+</view>

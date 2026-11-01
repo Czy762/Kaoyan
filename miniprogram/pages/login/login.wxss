@@ -1,0 +1,187 @@
+.login-page {
+  min-height: 100vh;
+  padding: 100rpx 56rpx 40rpx;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #FBF0EA 0%, #FAF5F0 45%, #F4EDE5 100%);
+}
+
+/* ===== Brand ===== */
+.brand {
+  text-align: center;
+  margin-bottom: 72rpx;
+}
+
+.brand-logo {
+  width: 136rpx;
+  height: 136rpx;
+  line-height: 136rpx;
+  margin: 0 auto 28rpx;
+  border-radius: 36rpx;
+  background: linear-gradient(135deg, #D64B3A 0%, #A22E23 100%);
+  color: #FFFFFF;
+  font-size: 68rpx;
+  font-weight: 700;
+  letter-spacing: 4rpx;
+  box-shadow: 0 16rpx 36rpx rgba(194, 59, 46, 0.30);
+}
+
+.brand-name {
+  font-size: 44rpx;
+  font-weight: 700;
+  color: #3B2F28;
+  letter-spacing: 2rpx;
+}
+
+.brand-slogan {
+  margin-top: 14rpx;
+  color: #9C8B7A;
+  font-size: 24rpx;
+}
+
+/* ===== Buttons ===== */
+.btn-primary {
+  width: 100%;
+  margin-left: 0;
+  margin-right: 0;
+  height: 96rpx;
+  line-height: 96rpx;
+  padding: 0;
+  border-radius: 48rpx;
+  background: linear-gradient(135deg, #D64B3A 0%, #B03327 100%);
+  color: #FFFFFF;
+  font-size: 32rpx;
+  font-weight: 600;
+  letter-spacing: 4rpx;
+  border: none;
+  box-sizing: border-box;
+  box-shadow: 0 10rpx 24rpx rgba(194, 59, 46, 0.28);
+}
+.btn-primary::after { border: none; }
+.btn-primary[disabled] {
+  opacity: 0.6;
+  box-shadow: none;
+}
+
+.wechat-btn {
+  margin-top: 20rpx;
+}
+.btn-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+.wechat-icon {
+  width: 36rpx;
+  height: 36rpx;
+  line-height: 36rpx;
+  text-align: center;
+  margin-right: 14rpx;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.22);
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+/* ===== Divider ===== */
+.divider {
+  display: flex;
+  align-items: center;
+  margin: 44rpx 0 20rpx;
+  color: #B5A596;
+  font-size: 24rpx;
+}
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1rpx;
+  background: #E4CFC2;
+}
+.divider text { padding: 0 24rpx; }
+
+.switch-link {
+  text-align: center;
+  color: #C23B2E;
+  font-size: 28rpx;
+  padding: 20rpx;
+}
+
+/* ===== Form card ===== */
+.form-card {
+  background: #FFFFFF;
+  border-radius: 28rpx;
+  padding: 40rpx 36rpx 44rpx;
+  box-shadow: 0 12rpx 40rpx rgba(162, 46, 35, 0.08);
+}
+
+.form-tabs {
+  display: flex;
+  margin-bottom: 36rpx;
+  border-bottom: 2rpx solid #F0E3D8;
+}
+.form-tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0 20rpx;
+  font-size: 30rpx;
+  color: #9C8B7A;
+  position: relative;
+}
+.form-tab.active {
+  color: #C23B2E;
+  font-weight: 600;
+}
+.form-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 32%;
+  right: 32%;
+  bottom: -2rpx;
+  height: 4rpx;
+  background: #C23B2E;
+  border-radius: 4rpx;
+}
+
+/* ===== Fields ===== */
+.field {
+  margin-bottom: 28rpx;
+}
+.field-label {
+  display: block;
+  font-size: 26rpx;
+  color: #6B5A4C;
+  margin-bottom: 14rpx;
+  font-weight: 500;
+}
+.input-wrap {
+  background: #FBF7F3;
+  border-radius: 18rpx;
+  border: 2rpx solid #EBD8C9;
+  transition: border-color 0.2s, background 0.2s;
+}
+.input-wrap.focused {
+  border-color: #C23B2E;
+  background: #FFFFFF;
+}
+.field-input {
+  width: 100%;
+  height: 88rpx;
+  line-height: 88rpx;
+  padding: 0 28rpx;
+  box-sizing: border-box;
+  font-size: 30rpx;
+  color: #3B2F28;
+}
+
+.submit-btn {
+  margin-top: 44rpx;
+}
+
+.login-tip {
+  text-align: center;
+  margin-top: 60rpx;
+  font-size: 22rpx;
+  line-height: 1.6;
+}
+.muted { color: #B5A596; }

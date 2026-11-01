@@ -1,0 +1,73 @@
+<view class="page">
+  <!-- 欢迎卡 -->
+  <view class="card hello-card">
+    <view class="avatar">{{avatarChar}}</view>
+    <view class="hello-text">
+      <view class="hello-title">{{user.display_name ? user.display_name : '同学'}}，你好</view>
+      <view class="hello-sub muted">今天也要加油呀，一起上岸！</view>
+    </view>
+  </view>
+
+  <!-- 功能入口 -->
+  <view class="grid">
+    <view class="grid-item" bindtap="goChat">
+      <view class="grid-icon grid-icon-blue">答</view>
+      <text>答疑对话</text>
+    </view>
+    <view class="grid-item" bindtap="goExercise">
+      <view class="grid-icon grid-icon-green">练</view>
+      <text>在线练习</text>
+    </view>
+    <view class="grid-item" bindtap="goWrongBook">
+      <view class="grid-icon grid-icon-orange">错</view>
+      <text>错题本</text>
+    </view>
+    <view class="grid-item" bindtap="goStudyPlan">
+      <view class="grid-icon grid-icon-purple">规</view>
+      <text>备考规划</text>
+    </view>
+    <view class="grid-item" bindtap="goKnowledge">
+      <view class="grid-icon grid-icon-cyan">库</view>
+      <text>知识库</text>
+    </view>
+    <view class="grid-item" bindtap="goProfile">
+      <view class="grid-icon grid-icon-gray">我</view>
+      <text>个人中心</text>
+    </view>
+  </view>
+
+  <!-- 最近会话 / 备考状态 -->
+  <view class="section-title">{{conversations.length ? '最近会话' : '备考状态'}}</view>
+  <view class="card" wx:if="{{conversations.length}}">
+    <view class="conv-item" wx:for="{{conversations}}" wx:key="id" bindtap="openConversation" data-id="{{item.id}}">
+      <view class="conv-main">
+        <view class="conv-title">{{item.title}}</view>
+        <view class="conv-meta muted">{{item.updated_at}} · {{item.message_count}} 条消息</view>
+      </view>
+      <text class="conv-arrow">›</text>
+    </view>
+    <view class="more" bindtap="goHistory">查看全部会话 ›</view>
+  </view>
+
+  <view class="card status-card" wx:elif="{{!loading}}">
+    <view class="countdown">
+      <view class="countdown-label">距离 {{countdown.label}} 还有</view>
+      <view class="countdown-days"><text class="cd-num">{{countdown.days}}</text> 天</view>
+      <view class="countdown-meta">{{countdown.date}} · 坚持就是胜利</view>
+    </view>
+    <view class="stat-row">
+      <view class="stat-item">
+        <view class="stat-num">{{stats.convs}}</view>
+        <view class="stat-label">会话</view>
+      </view>
+      <view class="stat-item">
+        <view class="stat-num">{{stats.wrong}}</view>
+        <view class="stat-label">错题</view>
+      </view>
+      <view class="stat-item">
+        <view class="stat-num">{{stats.plans}}</view>
+        <view class="stat-label">计划</view>
+      </view>
+    </view>
+  </view>
+</view>

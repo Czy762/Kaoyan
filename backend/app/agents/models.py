@@ -19,6 +19,7 @@ class Intent(StrEnum):
     EXERCISE_QA = "exercise_qa"          # 真题 / 练习题
     STUDY_PLAN = "study_plan"            # 生成备考学习计划
     PERSONALIZED_QA = "personalized_qa"  # 结合学习记忆的个性化问答
+    EXAM_POINT = "exam_point"            # 考点梳理 / 知识点清单与关联图谱
 
 
 class AgentName(StrEnum):
@@ -26,6 +27,7 @@ class AgentName(StrEnum):
     RETRIEVAL = "retrieval"
     PLANNER = "planner"
     ANSWER = "answer"
+    EXAM_POINT = "exam_point"
 
 
 class TurnStatus(StrEnum):
@@ -55,6 +57,24 @@ class StudyPlanResult(AgentModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class ExamPoint(AgentModel):
+    """一个结构化考点。"""
+
+    name: str = Field(min_length=1, description="考点名称")
+    chapter: str = Field(default="", description="所属章节")
+    importance: str = Field(default="中频", description="重要程度：高频/中频/低频")
+    related: list[str] = Field(default_factory=list, description="关联考点名称（用于构建知识图谱）")
+    explain: str = Field(default="", description="一句话核心讲解")
+
+
+class ExamPointResult(AgentModel):
+    """考点梳理输出：结构化考点清单 + 关联图谱数据。"""
+
+    subject: str = Field(default="", description="科目")
+    summary: str = Field(default="", description="一段话总结该主题的考点分布")
+    points: list[ExamPoint] = Field(default_factory=list)
+
+
 class AgentContext(AgentModel):
     """一次对话轮次的上下文。"""
 
@@ -65,6 +85,9 @@ class AgentContext(AgentModel):
     profile_version: int = Field(ge=0)
     user_message: str = ""
     intent: Intent | None = None
+    knowledge_document_id: str = Field(
+        default="", description="知识库文档上下文：非空时本轮检索限定在该文档内"
+    )
     topic_keys: list[str] = Field(default_factory=list)
     study_profile: dict[str, Any] = Field(default_factory=dict, description="备考档案（科目/阶段/目标等）")
     attachments: list[dict[str, Any]] = Field(

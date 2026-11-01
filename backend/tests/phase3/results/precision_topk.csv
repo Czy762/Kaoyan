@@ -1,0 +1,33 @@
+﻿case_id,query,top_k,mode,recall,hit_rate,mrr,precision,retrieved_doc_ids,latency_ms
+q001,lim(x→0) sinx/x 的值是多少？,3,http,1.0,1,0.5,0.3333333333333333,doc-ce873fa2;doc-8d5a1d9c;doc-ce873fa2,6
+q001,lim(x→0) sinx/x 的值是多少？,5,http,1.0,1,0.5,0.2,doc-ce873fa2;doc-8d5a1d9c;doc-ce873fa2;doc-898aa014;doc-d9993521,2
+q001,lim(x→0) sinx/x 的值是多少？,10,http,1.0,1,0.5,0.1,doc-ce873fa2;doc-8d5a1d9c;doc-ce873fa2;doc-898aa014;doc-d9993521;doc-ce873fa2;doc-dad9349c;doc-75ed416e;doc-495d5524;doc-75ed416e,2
+q001,lim(x→0) sinx/x 的值是多少？,20,http,1.0,1,0.5,0.05,doc-ce873fa2;doc-8d5a1d9c;doc-ce873fa2;doc-898aa014;doc-d9993521;doc-ce873fa2;doc-dad9349c;doc-75ed416e;doc-495d5524;doc-75ed416e;doc-66a4af8c;doc-284f4736;doc-03944e67;doc-1e41ec86;doc-8d5a1d9c;doc-d4650ad1;doc-284f4736;doc-d9993521;doc-495d5524;doc-1e41ec86,3
+q002,如何判断幂级数的收敛半径？,3,http,0.0,0,0.0,0.0,doc-253aec69;doc-898aa014;doc-898aa014,2
+q002,如何判断幂级数的收敛半径？,5,http,0.0,0,0.0,0.0,doc-253aec69;doc-898aa014;doc-898aa014;doc-253aec69;doc-b1df2059,2
+q002,如何判断幂级数的收敛半径？,10,http,0.0,0,0.0,0.0,doc-253aec69;doc-898aa014;doc-898aa014;doc-253aec69;doc-b1df2059;doc-884b63ae;doc-75ed416e;doc-ce873fa2;doc-495d5524;doc-03944e67,2
+q002,如何判断幂级数的收敛半径？,20,http,0.0,0,0.0,0.0,doc-253aec69;doc-898aa014;doc-898aa014;doc-253aec69;doc-b1df2059;doc-884b63ae;doc-75ed416e;doc-ce873fa2;doc-495d5524;doc-03944e67;doc-495d5524;doc-1e41ec86;doc-dad9349c;doc-495d5524;doc-654efd84;doc-495d5524;doc-26bcf5e8;doc-a6accba6;doc-253aec69;doc-495d5524,2
+q003,考研英语长难句怎么拆解主干？,3,http,1.0,1,1.0,0.3333333333333333,doc-5cfb3f69;doc-bd49bb78;doc-7647e10e,3
+q003,考研英语长难句怎么拆解主干？,5,http,1.0,1,1.0,0.2,doc-5cfb3f69;doc-5cfb3f69;doc-bd49bb78;doc-7647e10e;doc-d6244745,2
+q003,考研英语长难句怎么拆解主干？,10,http,1.0,1,1.0,0.1,doc-5cfb3f69;doc-5cfb3f69;doc-bd49bb78;doc-7647e10e;doc-d6244745;doc-82605a38;doc-a76d2a95;doc-81ec9787;doc-a76d2a95;doc-81ec9787,3
+q003,考研英语长难句怎么拆解主干？,20,http,1.0,1,1.0,0.05,doc-5cfb3f69;doc-5cfb3f69;doc-bd49bb78;doc-7647e10e;doc-d6244745;doc-82605a38;doc-a76d2a95;doc-81ec9787;doc-a76d2a95;doc-81ec9787;doc-7647e10e;doc-82605a38;doc-d7b5fd4c;doc-545d1376;doc-80a28410;doc-81ec9787;doc-80a28410;doc-7647e10e;doc-7647e10e;doc-84a9baa0,3
+q004,马原中矛盾的同一性和斗争性的关系是什么？,3,http,1.0,1,0.3333333333333333,0.3333333333333333,doc-8eda8c01;doc-8a08730f;doc-4ca8f24b,2
+q004,马原中矛盾的同一性和斗争性的关系是什么？,5,http,1.0,1,0.25,0.2,doc-8eda8c01;doc-bf497de0;doc-8a08730f;doc-4ca8f24b;doc-d3cb27bd,2
+q004,马原中矛盾的同一性和斗争性的关系是什么？,10,http,1.0,1,0.25,0.1,doc-8eda8c01;doc-bf497de0;doc-8a08730f;doc-4ca8f24b;doc-351a3e00;doc-b6e7dee1;doc-d3cb27bd;doc-8a08730f;doc-1e53d6fd;doc-0dd91216,3
+q004,马原中矛盾的同一性和斗争性的关系是什么？,20,http,1.0,1,0.2,0.05,doc-8eda8c01;doc-a2d434f5;doc-bf497de0;doc-8a08730f;doc-4ca8f24b;doc-351a3e00;doc-b6e7dee1;doc-d3cb27bd;doc-2ec057ed;doc-8a08730f;doc-8a08730f;doc-cb9d3875;doc-1e53d6fd;doc-0dd91216;doc-e98955f6;doc-89e1a87e;doc-e93166ea;doc-b100bdc3;doc-3fbace08;doc-1f74e187,3
+q005,408 中时间复杂度 O(n log n) 的排序算法有哪些？,3,http,1.0,1,1.0,0.3333333333333333,doc-98ad041b;doc-98ad041b;doc-98ad041b,2
+q005,408 中时间复杂度 O(n log n) 的排序算法有哪些？,5,http,1.0,1,1.0,0.2,doc-98ad041b;doc-98ad041b;doc-98ad041b;doc-425b04dc;doc-cfe9bad0,3
+q005,408 中时间复杂度 O(n log n) 的排序算法有哪些？,10,http,1.0,1,1.0,0.1,doc-98ad041b;doc-98ad041b;doc-98ad041b;doc-425b04dc;doc-cfe9bad0;doc-8566115d;doc-adc96158;doc-65eda50a;doc-117e2787;doc-e5a50861,3
+q005,408 中时间复杂度 O(n log n) 的排序算法有哪些？,20,http,1.0,1,1.0,0.05,doc-98ad041b;doc-98ad041b;doc-4d855449;doc-98ad041b;doc-425b04dc;doc-b532b80b;doc-f8bbc9b2;doc-cdbd9421;doc-d57e3fe3;doc-4f4ccef6;doc-38bf83de;doc-adc96158;doc-cfe9bad0;doc-8566115d;doc-adc96158;doc-65eda50a;doc-117e2787;doc-e5a50861;doc-7e002572;doc-7e002572,3
+q006,特征值和特征向量怎么求解？,3,http,0.0,0,0.0,0.0,doc-495d5524;doc-495d5524;doc-495d5524,2
+q006,特征值和特征向量怎么求解？,5,http,0.0,0,0.0,0.0,doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524,2
+q006,特征值和特征向量怎么求解？,10,http,0.0,0,0.0,0.0,doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524;doc-884b63ae;doc-495d5524;doc-53ce425b;doc-53ce425b,2
+q006,特征值和特征向量怎么求解？,20,http,0.0,0,0.0,0.0,doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524;doc-495d5524;doc-884b63ae;doc-495d5524;doc-53ce425b;doc-53ce425b;doc-03944e67;doc-53ce425b;doc-03944e67;doc-03944e67;doc-a6accba6;doc-03944e67;doc-03944e67;doc-53ce425b;doc-253aec69;doc-253aec69,3
+q007,今天天气怎么样？,3,http,,0,0.0,0.0,doc-13caca44;doc-654efd84;doc-d6244745,2
+q007,今天天气怎么样？,5,http,,0,0.0,0.0,doc-13caca44;doc-654efd84;doc-d6244745;doc-28fb66e7;doc-b0a78680,2
+q007,今天天气怎么样？,10,http,,0,0.0,0.0,doc-13caca44;doc-b52520cc;doc-654efd84;doc-d6244745;doc-28fb66e7;doc-b0a78680;doc-13caca44;doc-7a01f260;doc-f3d890da;doc-d7b5fd4c,2
+q007,今天天气怎么样？,20,http,,0,0.0,0.0,doc-13caca44;doc-b52520cc;doc-654efd84;doc-1f74e187;doc-d6244745;doc-28fb66e7;doc-b0a78680;doc-13caca44;doc-7a01f260;doc-f3d890da;doc-d7b5fd4c;doc-81ec9787;doc-884b63ae;doc-1590fa08;doc-bd49bb78;doc-b141755d;doc-bd49bb78;doc-d7b5fd4c;doc-eb260a2f;doc-f00896c7,3
+q008,结合这篇讲义，帮我总结第三章的核心考点,3,http,0.0,0,0.0,0.0,doc-e2186745;doc-656737e2;doc-664dad69,2
+q008,结合这篇讲义，帮我总结第三章的核心考点,5,http,0.0,0,0.0,0.0,doc-e2186745;doc-656737e2;doc-664dad69;doc-1540c8f1;doc-ca1582ca,2
+q008,结合这篇讲义，帮我总结第三章的核心考点,10,http,0.0,0,0.0,0.0,doc-e2186745;doc-656737e2;doc-664dad69;doc-1540c8f1;doc-ca1582ca;doc-66683c55;doc-82605a38;doc-5bc88769;doc-82c7936b;doc-65d219e0,2
+q008,结合这篇讲义，帮我总结第三章的核心考点,20,http,0.0,0,0.0,0.0,doc-e2186745;doc-656737e2;doc-664dad69;doc-1540c8f1;doc-ca1582ca;doc-66683c55;doc-82605a38;doc-5bc88769;doc-82c7936b;doc-65d219e0;doc-13e2891a;doc-308dde0f;doc-e8802279;doc-2becc174;doc-0552fd50;doc-4f5aceeb;doc-e370fbcc;doc-aa1a396b;doc-529c4716;doc-7b9a640a,3

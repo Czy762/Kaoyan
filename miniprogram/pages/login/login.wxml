@@ -1,0 +1,58 @@
+<view class="login-page">
+  <view class="brand">
+    <view class="brand-logo">考</view>
+    <view class="brand-name">考研智学助手</view>
+    <view class="brand-slogan">基于 RAG 的考研学习助手 · 证据可溯源</view>
+  </view>
+
+  <!-- 微信一键登录 -->
+  <block wx:if="{{mode === 'wechat'}}">
+    <button class="btn-primary wechat-btn" bindtap="wechatLogin" disabled="{{submitting}}">
+      <view class="btn-inner">
+        <view class="wechat-icon">微</view>
+        <text>微信一键登录</text>
+      </view>
+    </button>
+    <view class="divider"><text>或</text></view>
+    <view class="switch-link" bindtap="switchMode" data-mode="account">使用账号密码登录</view>
+  </block>
+
+  <!-- 账号密码 -->
+  <block wx:else>
+    <view class="form-card">
+      <view class="form-tabs">
+        <view class="form-tab {{formMode === 'login' ? 'active' : ''}}" bindtap="switchForm" data-mode="login">登录</view>
+        <view class="form-tab {{formMode === 'register' ? 'active' : ''}}" bindtap="switchForm" data-mode="register">注册</view>
+      </view>
+
+      <view class="field">
+        <text class="field-label">用户名</text>
+        <view class="input-wrap {{focusedField === 'username' ? 'focused' : ''}}">
+          <input class="field-input" placeholder="请输入用户名" placeholder-style="color:#C4B5A6;" value="{{username}}" data-field="username" bindinput="onInput" bindfocus="onFocus" bindblur="onBlur" confirm-type="next" />
+        </view>
+      </view>
+
+      <view class="field" wx:if="{{formMode === 'register'}}">
+        <text class="field-label">昵称</text>
+        <view class="input-wrap {{focusedField === 'displayName' ? 'focused' : ''}}">
+          <input class="field-input" placeholder="选填" placeholder-style="color:#C4B5A6;" value="{{displayName}}" data-field="displayName" bindinput="onInput" bindfocus="onFocus" bindblur="onBlur" />
+        </view>
+      </view>
+
+      <view class="field">
+        <text class="field-label">密码</text>
+        <view class="input-wrap {{focusedField === 'password' ? 'focused' : ''}}">
+          <input class="field-input" password placeholder-style="color:#C4B5A6;" placeholder="{{formMode === 'register' ? '至少6位，含字母和数字' : '请输入密码'}}" value="{{password}}" data-field="password" bindinput="onInput" bindfocus="onFocus" bindblur="onBlur" confirm-type="done" />
+        </view>
+      </view>
+
+      <button class="btn-primary submit-btn" bindtap="submitAccount" disabled="{{submitting}}">
+        {{formMode === 'login' ? '登 录' : '注 册'}}
+      </button>
+    </view>
+
+    <view class="switch-link" bindtap="switchMode" data-mode="wechat">返回微信一键登录</view>
+  </block>
+
+  <view class="login-tip muted">未注册微信用户将自动创建账号，与 Web 端数据互通</view>
+</view>

@@ -16,7 +16,7 @@ class MongoDurableMemoryStore:
             "document_type": {"$ne": "promotion_proposal"},
             "$or": [{"profile_version": {"$lte": profile_version}}, {"profile_version": {"$exists": False}}],
         }).sort("observed_at", -1)
-        return [MemoryItem.model_validate({key: value for key, value in item.items() if key != "_id" and key not in {"document_type", "profile_version"}}) async for item in cursor]
+        return [MemoryItem.model_validate({key: value for key, value in item.items() if key != "_id" and key not in {"document_type", "profile_version", "updated_at"}}) async for item in cursor]
 
     async def save_candidate(self, item: MemoryItem) -> MemoryItem:
         payload = item.model_dump(mode="json")

@@ -2,7 +2,6 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/pinia/userStore'
 import frontRoutes from './frontRoutes'
 import adminRoutes from './adminRoutes'
-import Login from '@/views/login/Login.vue'
 
 // 路由守卫：权限校验
 const requireAuth = (to, from, next) => {
@@ -27,7 +26,7 @@ const routes = [
   },
   {
     path: '/login',
-    component: Login,
+    component: () => import('@/views/login/Login.vue'),
     meta: { requiresAuth: false }
   },
   {

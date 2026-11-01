@@ -30,7 +30,7 @@
         :data="users"
         stripe
         style="margin-top: 16px;"
-        :header-cell-style="{ background: '#F4FAF6', color: 'var(--color-text-regular)' }"
+        :header-cell-style="{ background: '#FBF1EC', color: 'var(--color-text-regular)' }"
       >
         <el-table-column prop="username" label="用户名" min-width="120" />
         <el-table-column prop="display_name" label="姓名" min-width="100">

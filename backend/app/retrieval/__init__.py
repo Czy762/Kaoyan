@@ -1,6 +1,4 @@
-"""Safe hybrid recipe retrieval primitives."""
+"""Safe hybrid recipe retrieval primitives.
 
-from .models import CandidateRecipe, RetrievalRequest
-from .service import HybridRecipeRetriever
-
-__all__ = ["CandidateRecipe", "HybridRecipeRetriever", "RetrievalRequest"]
+具体实现见 knowledge_adapter（考研知识库检索适配器）。
+"""

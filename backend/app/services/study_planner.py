@@ -40,6 +40,30 @@ _DEFAULT_MONTHS: dict[str, int] = {"基础": 2, "强化": 3, "冲刺": 1}
 _DEFAULT_SUBJECTS = ("数学", "英语", "政治", "专业课")
 
 
+def build_plan(
+    *,
+    subjects: tuple[str, ...],
+    daily_hours: float,
+    phase_months: dict[str, int],
+) -> list[dict[str, Any]]:
+    """按科目与阶段时长生成结构化任务列表（可复算，供路由与 Planner 共用）。"""
+    plan: list[dict[str, Any]] = []
+    for phase in _PHASES:
+        months = phase_months.get(phase, _DEFAULT_MONTHS[phase])
+        for subject in subjects:
+            if subject not in _SUBJECT_CONTENT:
+                continue
+            for task in _SUBJECT_CONTENT[subject][phase]:
+                plan.append({
+                    "phase": phase,
+                    "months": months,
+                    "subject": subject,
+                    "task": task,
+                    "daily_hours": daily_hours,
+                })
+    return plan
+
+
 class StudyPlanner:
     """规则驱动的备考计划生成器（StudyPlannerPort 实现）。"""
 
@@ -67,18 +91,7 @@ class StudyPlanner:
             phase_months[phase] = months
 
         # 4) 生成计划条目
-        plan: list[dict[str, Any]] = []
-        for phase in _PHASES:
-            months = phase_months[phase]
-            for subject in subjects:
-                for task in _SUBJECT_CONTENT[subject][phase]:
-                    plan.append({
-                        "phase": phase,
-                        "months": months,
-                        "subject": subject,
-                        "task": task,
-                        "daily_hours": daily_hours,
-                    })
+        plan = build_plan(subjects=subjects, daily_hours=daily_hours, phase_months=phase_months)
 
         rationale = [
             f"按「基础-强化-冲刺」三阶段组织，默认时长 {phase_months['基础']}/{phase_months['强化']}/{phase_months['冲刺']} 个月，可随时调整。",

@@ -1,0 +1,80 @@
+<view class="page">
+  <button class="btn-primary add-btn" bindtap="openAdd">＋ 手动添加错题</button>
+
+  <view class="card item" wx:for="{{items}}" wx:key="id" bindtap="openDetail" data-id="{{item.id}}">
+    <view class="item-head">
+      <text class="tag">{{item.subject}}</text>
+      <text class="tag tag-gray">{{item.status}}</text>
+    </view>
+    <view class="item-text">{{item.question_text}}</view>
+    <view class="item-meta muted">{{item.created_at}}<text wx:if="{{item.next_review_at}}"> · 复习 {{item.next_review_at}}</text></view>
+  </view>
+
+  <view class="empty" wx:if="{{!loading && !items.length}}">还没有错题记录</view>
+
+  <!-- 手动添加弹窗 -->
+  <view class="mask" wx:if="{{showAdd}}" bindtap="closeAdd">
+    <view class="modal" catchtap="">
+      <view class="modal-title">添加错题</view>
+      <view class="modal-field">
+        <text class="modal-label">科目</text>
+        <picker range="{{subjects}}" value="{{subjectIndex}}" bindchange="onSubjectChange">
+          <view class="modal-picker">{{subjects[subjectIndex]}} ▾</view>
+        </picker>
+      </view>
+      <view class="modal-field">
+        <text class="modal-label">题目</text>
+        <textarea class="modal-input area" placeholder="输入题目内容" value="{{questionText}}" data-field="questionText" bindinput="onFormInput" />
+      </view>
+      <view class="modal-field">
+        <text class="modal-label">我的答案</text>
+        <input class="modal-input" placeholder="选填" value="{{userAnswer}}" data-field="userAnswer" bindinput="onFormInput" />
+      </view>
+      <view class="modal-field">
+        <text class="modal-label">正确答案</text>
+        <input class="modal-input" placeholder="选填" value="{{correctAnswer}}" data-field="correctAnswer" bindinput="onFormInput" />
+      </view>
+      <view class="modal-field">
+        <text class="modal-label">解析</text>
+        <textarea class="modal-input area" placeholder="选填" value="{{analysis}}" data-field="analysis" bindinput="onFormInput" />
+      </view>
+      <view class="modal-btns">
+        <button class="btn-plain" size="mini" bindtap="closeAdd">取消</button>
+        <button class="btn-primary" size="mini" bindtap="submitAdd" disabled="{{submitting}}">保存</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 详情弹窗 -->
+  <view class="mask" wx:if="{{detail}}" bindtap="closeDetail">
+    <view class="modal" catchtap="">
+      <view class="modal-title">错题详情</view>
+      <view class="detail-row"><text class="detail-label">科目</text><text>{{detail.subject}}</text></view>
+      <view class="detail-row"><text class="detail-label">状态</text><text>{{detail.status}}</text></view>
+      <view class="detail-block">
+        <text class="detail-label">题目</text>
+        <text class="detail-text">{{detail.question_text}}</text>
+      </view>
+      <view class="detail-block" wx:if="{{detail.user_answer}}">
+        <text class="detail-label">我的答案</text>
+        <text class="detail-text">{{detail.user_answer}}</text>
+      </view>
+      <view class="detail-block" wx:if="{{detail.correct_answer}}">
+        <text class="detail-label">正确答案</text>
+        <text class="detail-text ok-text">{{detail.correct_answer}}</text>
+      </view>
+      <view class="detail-block" wx:if="{{detail.analysis}}">
+        <text class="detail-label">解析</text>
+        <text class="detail-text">{{detail.analysis}}</text>
+      </view>
+      <view class="detail-block" wx:if="{{detail.error_reason}}">
+        <text class="detail-label">错因</text>
+        <text class="detail-text">{{detail.error_reason}}</text>
+      </view>
+      <view class="modal-btns">
+        <button class="btn-plain" size="mini" bindtap="closeDetail">关闭</button>
+        <button class="btn-danger" size="mini" bindtap="remove" data-id="{{detail.id}}">删除</button>
+      </view>
+    </view>
+  </view>
+</view>

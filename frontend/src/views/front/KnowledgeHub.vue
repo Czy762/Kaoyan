@@ -2,8 +2,13 @@
 <template>
   <div class="knowledge-page">
     <div class="page-header">
-      <h2>📚 考研知识库</h2>
-      <p>上传并浏览你的考研资料（讲义、真题、笔记），按科目分类；问答助手会引用其中的内容回答。</p>
+      <div class="page-title-row">
+        <span class="page-seal" aria-hidden="true">库</span>
+        <div>
+          <h2>考研知识库</h2>
+          <p>上传并浏览你的考研资料（讲义、真题、笔记），按科目分类；问答助手会引用其中的内容回答。</p>
+        </div>
+      </div>
     </div>
 
     <!-- 分类标签 + 搜索（分两行） -->
@@ -29,7 +34,7 @@
           class="clear-btn"
           size="small"
           text
-          @click="selectedCategories = []"
+          @click="clearCategories"
         >清除 ({{ selectedCategories.length }})</el-button>
       </div>
       <el-input
@@ -81,7 +86,18 @@
     </div>
 
     <!-- 空状态 -->
-    <el-empty v-if="!loading && filteredGuides.length === 0" description="知识库暂无资料" />
+    <el-empty v-if="!loading && filteredGuides.length === 0" description="知识库暂无资料">
+      <p class="empty-hint">资料上传后即可浏览与问答（PDF / Word / TXT / MD）</p>
+      <el-button v-if="isAdmin" type="primary" plain @click="router.push('/admin/knowledge-hub')">去上传资料</el-button>
+    </el-empty>
+
+    <!-- 加载更多 -->
+    <div v-if="hasMore && filteredGuides.length > 0" class="load-more">
+      <el-button :loading="loadingMore" plain @click="loadMore">
+        {{ loadingMore ? '加载中…' : '加载更多' }}
+      </el-button>
+    </div>
+    <p v-else-if="!loading && filteredGuides.length > 0" class="load-end">已加载全部 {{ total }} 份资料</p>
 
     <!-- 指南详情对话框 -->
     <el-dialog v-model="dialogVisible" :title="displayName(currentGuide)" width="900px" destroy-on-close>
@@ -97,10 +113,10 @@
         <div v-loading="previewLoading" class="detail-loading-wrap">
           <el-alert v-if="previewError" type="error" :title="previewError" :closable="false" show-icon />
           <template v-else-if="previewInfo">
-            <!-- PDF: iframe 直接渲染 -->
+            <!-- PDF: iframe 直接渲染（隐藏浏览器查看器工具栏/缩略图，最大化预览区） -->
             <div v-if="previewInfo.preview_strategy === 'iframe'" class="pdf-preview-box">
               <iframe
-                :src="previewInfo.file_url + (currentGuide?.page ? `#page=${currentGuide.page}` : '')"
+                :src="pdfIframeSrc"
                 class="pdf-iframe"
                 title="文件预览"
                 frameborder="0"
@@ -110,41 +126,58 @@
             <div v-else-if="previewInfo.preview_strategy === 'text'" class="detail-content">
               <pre>{{ cleanTextContent(currentGuide?.preview_content || currentGuide?.content) }}</pre>
             </div>
-            <!-- Word/Excel: 仅下载 -->
+            <!-- Word/Excel: 仅管理员可下载 -->
             <div v-else class="download-box">
               <el-icon :size="36"><Document /></el-icon>
               <p>该文件类型不支持在线预览</p>
-              <el-button type="primary" tag="a" :href="downloadUrl" download>下载原文件</el-button>
+              <el-button v-if="isAdmin" type="primary" tag="a" :href="downloadUrl" download>下载原文件</el-button>
+              <p v-else class="no-download-tip">普通用户暂无下载权限</p>
             </div>
           </template>
         </div>
       </div>
       <template #footer>
         <el-button @click="dialogVisible = false">关闭</el-button>
-        <el-button v-if="currentGuide?.source_file" @click="downloadPDF">下载原文件</el-button>
-        <el-button type="primary" @click="applyToDiet">去问答大厅提问</el-button>
+        <el-button v-if="isAdmin && currentGuide?.source_file" @click="downloadPDF">下载原文件</el-button>
+        <el-button type="primary" @click="applyToChat">去问答大厅提问</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Document, Search } from '@element-plus/icons-vue'
 import { knowledgeApi } from '@/api/knowledge'
+import { useUserStore } from '@/pinia/userStore'
 
 const router = useRouter()
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.userInfo?.role === 'admin')
 const selectedCategories = ref([])
 const searchKeyword = ref('')
 const dialogVisible = ref(false)
 const currentGuide = ref(null)
 const guides = ref([])
 const loading = ref(false)
+const loadingMore = ref(false)
+const page = ref(1)
+const pageSize = 30
+const total = ref(0)
+const hasMore = ref(true)
 const previewInfo = ref(null)
 const previewError = ref('')
 const previewLoading = ref(false)
+
+// PDF 预览地址：隐藏浏览器 PDF 查看器的顶部工具栏与左侧缩略图，最大化内容区
+const pdfIframeSrc = computed(() => {
+  const raw = previewInfo.value?.file_url || ''
+  const base = raw.split('#')[0]
+  const page = currentGuide.value?.page
+  return `${base}#toolbar=0&navpanes=0${page ? `&page=${page}` : ''}`
+})
 
 // 与 admin 上传端一致的分类选项
 const categoryOptions = [
@@ -222,6 +255,18 @@ const toggleCategory = (cat) => {
   const idx = selectedCategories.value.indexOf(cat)
   if (idx >= 0) selectedCategories.value.splice(idx, 1)
   else selectedCategories.value.push(cat)
+  loadGuides(true)
+}
+
+const clearCategories = () => {
+  selectedCategories.value = []
+  loadGuides(true)
+}
+
+let searchTimer = null
+const handleSearch = () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => loadGuides(true), 300)
 }
 
 const coverClass = (cat) => {
@@ -238,8 +283,6 @@ const getCategoryType = (cat) => {
   }
   return types[cat] || 'info'
 }
-
-const handleSearch = () => { /* computed 已响应 */ }
 
 const openGuide = async (guide) => {
   previewLoading.value = true
@@ -268,26 +311,60 @@ const downloadPDF = () => {
   }
 }
 
-const applyToDiet = () => {
-  ElMessage.success('资料已加入对话上下文，去问答大厅提问')
+const applyToChat = () => {
+  const doc = currentGuide.value
   dialogVisible.value = false
-  router.push('/front/chat')
+  if (doc?.document_id) {
+    router.push({
+      path: '/front/chat',
+      query: { doc: doc.document_id, guide: doc.guide_name || '' },
+    })
+  } else {
+    router.push('/front/chat')
+  }
 }
 
-const loadGuides = async () => {
-  loading.value = true
+const loadGuides = async (reset = true) => {
+  if (reset) {
+    page.value = 1
+    guides.value = []
+    hasMore.value = true
+    loading.value = true
+  } else {
+    if (loadingMore.value || !hasMore.value) return
+    loadingMore.value = true
+  }
   try {
-    const res = await knowledgeApi.list({ page: 1, page_size: 100 })
-    guides.value = res.items || []
+    const params = { page: page.value, page_size: pageSize }
+    if (selectedCategories.value.length) {
+      params.category = selectedCategories.value.join(',')
+    }
+    if (searchKeyword.value.trim()) {
+      params.keyword = searchKeyword.value.trim()
+    }
+    const res = await knowledgeApi.list(params)
+    const items = res.items || []
+    guides.value.push(...items)
+    total.value = res.total || 0
+    hasMore.value = guides.value.length < total.value
   } catch (e) {
     console.error('加载指南失败', e)
   } finally {
     loading.value = false
+    loadingMore.value = false
   }
 }
 
+const loadMore = () => loadGuides(false)
+
+const onScroll = () => {
+  const doc = document.documentElement
+  if (doc.scrollHeight - doc.scrollTop - doc.clientHeight < 320) loadMore()
+}
+
 onMounted(async () => {
-  await loadGuides()
+  window.addEventListener('scroll', onScroll, { passive: true })
+  await loadGuides(true)
   const docId = router.currentRoute.value.query.doc
   if (docId) {
     setTimeout(() => {
@@ -296,19 +373,44 @@ onMounted(async () => {
     }, 500)
   }
 })
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', onScroll)
+})
 </script>
 
 <style scoped lang="scss">
 .knowledge-page {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 24px;
+  padding: 24px 4px;
 }
 
 .page-header {
   margin-bottom: 28px;
-  h2 { margin: 0 0 8px; font-size: 26px; color: #1f2937; }
-  p { margin: 0; color: #6b7280; font-size: 14px; }
+
+  .page-title-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .page-seal {
+    flex: 0 0 auto;
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #D64B3A, #A22E23);
+    color: #fff;
+    font-family: 'STKaiti', 'KaiTi', serif;
+    font-size: 24px;
+    box-shadow: 0 6px 16px rgba(194, 59, 46, 0.25);
+  }
+
+  h2 { margin: 0 0 6px; font-size: 26px; color: var(--color-text-primary); }
+  p { margin: 0; color: var(--color-text-secondary); font-size: 14px; }
 }
 
 .toolbar {
@@ -320,7 +422,6 @@ onMounted(async () => {
   .search-input {
     width: 100%;
     max-width: 420px;
-    :deep(.el-input__wrapper) { border-radius: 10px; }
   }
 
   .category-bar {
@@ -337,13 +438,13 @@ onMounted(async () => {
   padding: 7px 16px;
   font-size: 14px;
   font-weight: 500;
-  color: #4b5563;
-  background: #f3f4f6;
-  border: 1px solid transparent;
-  border-radius: 22px;
+  color: var(--color-text-regular);
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
   cursor: pointer;
   user-select: none;
-  transition: all 0.2s ease;
+  transition: all var(--motion-base) var(--ease-standard);
 
   .chip-check {
     margin-left: 2px;
@@ -352,30 +453,25 @@ onMounted(async () => {
   }
 
   &:hover {
-    background: #e5e7eb;
-    color: #111827;
+    background: var(--color-primary-50);
+    color: var(--color-primary-700);
+    border-color: var(--color-primary-200);
   }
 
   &.active {
-    background: #10b981;
+    background: linear-gradient(135deg, #D64B3A, #A22E23);
     color: #fff;
-    border-color: #10b981;
-    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
-
-    &.active-danger   { background: #ef4444; border-color: #ef4444; box-shadow: 0 2px 8px rgba(239, 68, 68, .35); }
-    &.active-warning   { background: #f59e0b; border-color: #f59e0b; box-shadow: 0 2px 8px rgba(245, 158, 11, .35); }
-    &.active-success   { background: #059669; border-color: #059669; box-shadow: 0 2px 8px rgba(5, 150, 105, .35); }
-    &.active-info      { background: #6b7280; border-color: #6b7280; box-shadow: 0 2px 8px rgba(107, 114, 128, .35); }
-    &.active-          { background: #3b82f6; border-color: #3b82f6; box-shadow: 0 2px 8px rgba(59, 130, 246, .35); }
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(194, 59, 46, 0.30);
   }
 }
 
 .clear-btn {
-  color: #6b7280 !important;
+  color: var(--color-text-secondary) !important;
   font-size: 13px;
   padding: 0 8px;
 
-  &:hover { color: #ef4444 !important; text-decoration: underline; }
+  &:hover { color: var(--color-danger) !important; text-decoration: underline; }
 }
 
 .guide-grid {
@@ -386,19 +482,20 @@ onMounted(async () => {
 }
 
 .guide-card {
-  background: #fff;
-  border-radius: 12px;
-  border: 1px solid #e5e7eb;
+  background: var(--color-surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
   overflow: hidden;
   cursor: pointer;
-  transition: all 0.25s ease;
+  transition: all var(--motion-base) var(--ease-standard);
   display: flex;
   flex-direction: column;
+  box-shadow: var(--shadow-card);
 
   &:hover {
     transform: translateY(-3px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.10);
-    border-color: #6ee7b7;
+    box-shadow: var(--shadow-card-hover);
+    border-color: var(--color-primary-200);
   }
 
   .guide-cover {
@@ -406,20 +503,16 @@ onMounted(async () => {
     display: flex;
     align-items: center;
     justify-content: center;
+    position: relative;
 
-    .cover-icon { font-size: 40px; }
+    .cover-icon { font-size: 40px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.18)); }
   }
 
-  .cover-general       { background: linear-gradient(135deg, #34d399, #10b981); }
-  .cover-diabetes      { background: linear-gradient(135deg, #f87171, #ef4444); }
-  .cover-hypertension  { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
-  .cover-lipid         { background: linear-gradient(135deg, #fbbf24, #d97706); }
-  .cover-gout          { background: linear-gradient(135deg, #fb7185, #e11d48); }
-  .cover-obesity       { background: linear-gradient(135deg, #34d399, #059669); }
-  .cover-kidney        { background: linear-gradient(135deg, #a78bfa, #7c3aed); }
-  .cover-tumor         { background: linear-gradient(135deg, #fca5a5, #b91c1c); }
-  .cover-adult         { background: linear-gradient(135deg, #60a5fa, #2563eb); }
-  .cover-child         { background: linear-gradient(135deg, #f0abfc, #d946ef); }
+  .cover-general       { background: linear-gradient(135deg, #D4A24C, #B98F4A); }
+  .cover-politics      { background: linear-gradient(135deg, #D64541, #A22E23); }
+  .cover-english       { background: linear-gradient(135deg, #4A7FC1, #2F5E9E); }
+  .cover-math          { background: linear-gradient(135deg, #3E8E5A, #256E40); }
+  .cover-major         { background: linear-gradient(135deg, #7B5CD6, #5A3FA8); }
 
   .guide-body {
     padding: 16px 18px 18px;
@@ -439,7 +532,7 @@ onMounted(async () => {
     margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: #1f2937;
+    color: var(--color-text-primary);
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -450,7 +543,7 @@ onMounted(async () => {
   .guide-desc {
     margin: 0 0 14px;
     font-size: 13px;
-    color: #6b7280;
+    color: var(--color-text-secondary);
     line-height: 1.6;
     flex: 1;
     display: -webkit-box;
@@ -464,7 +557,7 @@ onMounted(async () => {
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: #9ca3af;
+    color: var(--color-text-muted);
   }
 }
 
@@ -476,7 +569,7 @@ onMounted(async () => {
     align-items: center;
     margin-bottom: 16px;
     font-size: 13px;
-    color: #6b7280;
+    color: var(--color-text-secondary);
 
     .source-tag, .page-tag {
       display: inline-flex;
@@ -486,31 +579,38 @@ onMounted(async () => {
   }
 
   .pdf-preview-box {
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
     overflow: hidden;
-    background: #f9fafb;
+    background: var(--color-surface-soft);
   }
 
   .pdf-iframe {
     width: 100%;
-    height: 560px;
+    height: min(68vh, 640px);
+    min-height: 420px;
     border: none;
     display: block;
+  }
+
+  .no-download-tip {
+    margin: 4px 0 0;
+    color: var(--color-text-tertiary);
+    font-size: 13px;
   }
 
   .detail-content {
     pre {
       white-space: pre-wrap;
       word-break: break-word;
-      background: #f9fafb;
+      background: var(--color-surface-soft);
       padding: 20px;
-      border-radius: 8px;
+      border-radius: var(--radius-sm);
       max-height: 520px;
       overflow-y: auto;
       line-height: 1.85;
       font-size: 14px;
-      color: #374151;
+      color: var(--color-text-regular);
     }
   }
 
@@ -521,15 +621,19 @@ onMounted(async () => {
     justify-content: center;
     gap: 12px;
     height: 30vh;
-    color: #9ca3af;
+    color: var(--color-text-muted);
   }
 
   .detail-loading-wrap { min-height: 400px; }
 }
 
 /* 响应式 */
+.empty-hint { margin: -6px 0 14px; color: var(--color-text-secondary); font-size: 13px; }
+.load-more { display: flex; justify-content: center; padding: 20px 0 4px; }
+.load-end { text-align: center; color: var(--color-text-muted); font-size: 13px; padding: 18px 0 4px; }
+
 @media (max-width: 768px) {
-  .knowledge-page { padding: 16px; }
+  .knowledge-page { padding: 16px 0; }
   .toolbar { flex-direction: column; align-items: stretch; }
   .toolbar .search-input { max-width: none; }
   .guide-grid { grid-template-columns: 1fr; }

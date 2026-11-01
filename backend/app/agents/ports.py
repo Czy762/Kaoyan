@@ -9,7 +9,7 @@ from .models import AgentContext, Evidence, StudyPlanResult
 class RetrievalPort(Protocol):
     """知识库检索端口：把用户问题映射为知识库证据列表。"""
 
-    async def retrieve(self, *, query: str, limit: int) -> list[dict]: ...
+    async def retrieve(self, *, query: str, limit: int, document_id: str | None = None) -> list[dict]: ...
 
 
 class StudyPlannerPort(Protocol):

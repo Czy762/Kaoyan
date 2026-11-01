@@ -1,0 +1,54 @@
+.add-btn {
+  margin-bottom: 24rpx;
+}
+
+.item-text {
+  margin-top: 12rpx;
+  font-size: 28rpx;
+  color: #3B2F28;
+  line-height: 1.6;
+}
+
+.item-meta {
+  margin-top: 12rpx;
+}
+
+.modal-picker {
+  padding: 16rpx 20rpx;
+  background: #F6EEE7;
+  border: 2rpx solid #E2C8BA;
+  border-radius: 16rpx;
+  color: #C23B2E;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 12rpx 0;
+  border-bottom: 1rpx solid #F0E1D8;
+  font-size: 28rpx;
+  color: #3B2F28;
+}
+
+.detail-block {
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #F0E1D8;
+}
+
+.detail-label {
+  display: block;
+  font-size: 24rpx;
+  color: #93816F;
+  margin-bottom: 8rpx;
+}
+
+.detail-text {
+  font-size: 28rpx;
+  color: #3B2F28;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.ok-text {
+  color: #3E8E5A;
+}

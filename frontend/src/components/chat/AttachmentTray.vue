@@ -1,14 +1,6 @@
-﻿<template>
+<template>
   <div class="attachment-tray">
     <input ref="fileInput" class="visually-hidden" type="file" :accept="ACCEPTED_TYPES.join(',')" @change="onFileSelected" />
-    <el-button v-if="kinds.includes('food')" class="attachment-button" @click="chooseFile('food')">
-      <el-icon><Dish /></el-icon>
-      食物图片
-    </el-button>
-    <el-button v-if="kinds.includes('medical_report')" class="attachment-button" @click="chooseFile('medical_report')">
-      <el-icon><DocumentChecked /></el-icon>
-      体检单
-    </el-button>
     <el-button v-if="kinds.includes('question')" class="attachment-button" @click="chooseFile('question')">
       <el-icon><Picture /></el-icon>
       题目图片
@@ -16,21 +8,17 @@
 
     <el-dialog v-model="previewVisible" title="确认图片上传" width="min(560px, 92vw)" @closed="clearSelection">
       <div v-if="previewUrl" class="preview-shell">
-        <img :src="previewUrl" alt="待上传图片预览" />
+        <img :src="previewUrl" alt="待上传题目图片预览" />
       </div>
       <el-form label-position="top">
         <el-form-item label="图片用途">
           <el-radio-group v-model="selectedKind">
-            <el-radio-button v-if="kinds.includes('food')" value="food">食物识别</el-radio-button>
-            <el-radio-button v-if="kinds.includes('medical_report')" value="medical_report">体检单分析</el-radio-button>
             <el-radio-button v-if="kinds.includes('question')" value="question">题目解答</el-radio-button>
           </el-radio-group>
         </el-form-item>
       </el-form>
       <el-progress v-if="uploading" :percentage="progress" :stroke-width="8" />
-      <p class="safety-note">
-        {{ selectedKind === 'medical_report' ? '提取结果需由你确认后才会形成建议。' : '识别结果仅作为候选，发送前仍可确认。' }}
-      </p>
+      <p class="safety-note">识别结果仅作为候选，发送前仍可确认。</p>
       <template #footer>
         <el-button :disabled="uploading" @click="previewVisible = false">取消</el-button>
         <el-button type="primary" :loading="uploading" @click="uploadFile">确认上传</el-button>
@@ -42,12 +30,11 @@
 <script setup>
 import { onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Dish, DocumentChecked, Picture } from '@element-plus/icons-vue'
+import { Picture } from '@element-plus/icons-vue'
 import chatApi from '@/api/chat'
 
 const props = defineProps({
-  profileId: { type: String, default: '' },
-  kinds: { type: Array, default: () => ['food', 'medical_report'] }
+  kinds: { type: Array, default: () => ['question'] }
 })
 
 const emit = defineEmits(['uploaded'])
@@ -55,7 +42,7 @@ const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_IMAGE_BYTES = Number(import.meta.env.VITE_MAX_IMAGE_MB || 8) * 1024 * 1024
 const fileInput = ref(null)
 const selectedFile = ref(null)
-const selectedKind = ref('food')
+const selectedKind = ref('question')
 const previewUrl = ref('')
 const previewVisible = ref(false)
 const uploading = ref(false)
@@ -91,11 +78,10 @@ async function uploadFile() {
     const result = await chatApi.uploadAttachment(
       selectedFile.value,
       selectedKind.value,
-      props.profileId,
       event => { progress.value = event.total ? Math.round((event.loaded / event.total) * 100) : 0 }
     )
     emit('uploaded', { kind: selectedKind.value, file: selectedFile.value, result })
-    ElMessage.success('图片已上传')
+    ElMessage.success('题目图片已上传')
     previewVisible.value = false
   } catch (error) {
     ElMessage.error(error.message || '图片上传失败')

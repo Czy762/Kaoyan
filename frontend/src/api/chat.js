@@ -25,13 +25,13 @@ export default {
   transcribe(file, onUploadProgress) {
     return upload('/uploads/transcriptions', file, { kind: 'audio' }, onUploadProgress)
   },
-  uploadAttachment(file, kind, profileId, onUploadProgress) {
-    return upload('/uploads', file, { kind, profile_id: profileId }, onUploadProgress)
+  uploadAttachment(file, kind, onUploadProgress) {
+    return upload('/uploads', file, { kind }, onUploadProgress)
   },
   deleteConversation(conversationId) {
     return request.delete(`/conversations/${conversationId}`)
   },
-  listConversations(params) {
-    return request.get('/conversations', { params })
+  clearConversationMessages(conversationId) {
+    return request.delete(`/conversations/${conversationId}/messages`)
   }
 }

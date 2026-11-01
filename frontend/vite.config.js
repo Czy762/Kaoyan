@@ -23,6 +23,20 @@ export default defineConfig({
       '@': path.resolve(__dirname, 'src'),
     },
   },
+  build: {
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-vue': ['vue', 'vue-router', 'pinia'],
+          // element-plus 不强制整库分包，保持按需摇树，只把图标单独分组
+          'vendor-icons': ['@element-plus/icons-vue'],
+          'vendor-echarts': ['echarts'],
+          'vendor-katex': ['katex'],
+        },
+      },
+    },
+  },
   server: {
     port: 3000,
     proxy: {

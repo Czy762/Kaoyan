@@ -1,4 +1,4 @@
-"""Cache service for Redis session and meal plan caching."""
+"""Cache service for Redis session state."""
 from __future__ import annotations
 import json
 import logging
@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 class CacheService:
-    """Redis cache service for session state and meal plans."""
+    """Redis cache service for session state."""
 
     def __init__(self) -> None:
         self._client: Optional[redis.Redis] = None
@@ -83,31 +83,27 @@ class CacheService:
         except Exception as e:
             logger.error(f"Failed to set session {session_key}: {e}")
 
-    async def get_plan(self, plan_id: str) -> Optional[dict]:
-        """Get meal plan from cache."""
+    async def rate_limit_incr(self, key: str, window_seconds: int) -> int:
+        """对 key 计数（窗口内自增），返回当前计数；Redis 不可用时返回 0（不拦截）。"""
         if not self._connected or not self._client:
-            return None
+            return 0
         try:
-            data = self._client.get(f"plan:{plan_id}")
-            if data:
-                return json.loads(data)
-            return None
-        except Exception as e:
-            logger.error(f"Failed to get plan {plan_id}: {e}")
-            return None
+            pipe = self._client.pipeline()
+            pipe.incr(key)
+            pipe.expire(key, window_seconds)
+            results = pipe.execute()
+            return int(results[0] or 0)
+        except Exception:
+            return 0
 
-    async def set_plan(self, plan_id: str, data: dict) -> None:
-        """Save meal plan to cache."""
+    async def rate_limit_reset(self, key: str) -> None:
+        """清零限流计数（登录成功后调用）。"""
         if not self._connected or not self._client:
             return
         try:
-            self._client.setex(
-                f"plan:{plan_id}",
-                settings.CACHE_TTL_SECONDS,
-                json.dumps(data, ensure_ascii=False),
-            )
-        except Exception as e:
-            logger.error(f"Failed to set plan {plan_id}: {e}")
+            self._client.delete(key)
+        except Exception:
+            pass
 
     async def is_token_blacklisted(self, token: str) -> bool:
         """Check if token is blacklisted."""
@@ -131,16 +127,6 @@ class CacheService:
             )
         except Exception as e:
             logger.error(f"Failed to blacklist token: {e}")
-
-    async def invalidate_plan(self, plan_id: str) -> None:
-        """Remove plan from cache."""
-        if not self._connected or not self._client:
-            return
-        try:
-            self._client.delete(f"plan:{plan_id}")
-        except Exception as e:
-            logger.error(f"Failed to invalidate plan {plan_id}: {e}")
-
 
 # Global cache instance
 cache = CacheService()

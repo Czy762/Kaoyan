@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="front-layout">
     <a class="skip-link" href="#front-main">跳到主要内容</a>
     <!-- 顶部导航 -->
@@ -17,8 +17,8 @@
           </button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="/front/exercise"><el-icon><EditPen /></el-icon>真题刷题</el-dropdown-item>
-              <el-dropdown-item command="/front/wrong-book"><el-icon><Notebook /></el-icon>错题本</el-dropdown-item>
+              <el-dropdown-item command="/front/exercise"><el-icon><EditPen /></el-icon>我的题目本</el-dropdown-item>
+              
               <el-dropdown-item command="/front/knowledge"><el-icon><Files /></el-icon>考研知识库</el-dropdown-item>
               <el-dropdown-item command="center" divided><el-icon><User /></el-icon>个人中心</el-dropdown-item>
             </el-dropdown-menu>
@@ -75,11 +75,7 @@
           </el-menu-item>
           <el-menu-item index="/front/exercise">
             <el-icon><EditPen /></el-icon>
-            <span>真题刷题</span>
-          </el-menu-item>
-          <el-menu-item index="/front/wrong-book">
-            <el-icon><Notebook /></el-icon>
-            <span>错题本</span>
+            <span>我的题目本</span>
           </el-menu-item>
         </el-menu>
       </aside>
@@ -154,3 +150,4 @@ const handleCommand = async (command) => {
   transform: translateY(-4px);
 }
 </style>
+

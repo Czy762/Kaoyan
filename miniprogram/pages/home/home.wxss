@@ -1,0 +1,169 @@
+.hello-card {
+  display: flex;
+  align-items: center;
+  background: linear-gradient(135deg, #C23B2E 0%, #A22E23 100%);
+  color: #FFFFFF;
+  border: none;
+  box-shadow: 0 8rpx 24rpx rgba(194, 59, 46, 0.28);
+}
+
+.avatar {
+  width: 96rpx;
+  height: 96rpx;
+  line-height: 96rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #D4A24C, #C23B2E);
+  font-size: 44rpx;
+  font-weight: 600;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 4rpx rgba(255, 255, 255, 0.22);
+}
+
+.hello-title {
+  font-size: 36rpx;
+  font-weight: 600;
+}
+
+.hello-sub {
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 6rpx;
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  background: #FFFFFF;
+  border-radius: 20rpx;
+  border: 1rpx solid #F0E1D8;
+  padding: 12rpx 0;
+  margin-bottom: 24rpx;
+  box-shadow: 0 4rpx 20rpx rgba(59, 47, 40, 0.06);
+}
+
+.grid-item {
+  width: 33.33%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28rpx 0;
+  font-size: 26rpx;
+  color: #3B2F28;
+}
+
+.grid-icon {
+  width: 84rpx;
+  height: 84rpx;
+  line-height: 84rpx;
+  text-align: center;
+  border-radius: 24rpx;
+  font-size: 36rpx;
+  font-weight: 600;
+  margin-bottom: 14rpx;
+}
+
+/* 红金书卷暖色系 */
+.grid-icon-blue { background: #FCF2EF; color: #C23B2E; }
+.grid-icon-green { background: #F3E2C2; color: #B98F4A; }
+.grid-icon-orange { background: #FFF7E6; color: #E0A22E; }
+.grid-icon-purple { background: #F6DED7; color: #A22E23; }
+.grid-icon-cyan { background: #EAF7F0; color: #3E8E5A; }
+.grid-icon-gray { background: #F6EEE7; color: #635448; }
+
+.conv-item {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 1rpx solid #F0E1D8;
+}
+.conv-item:last-child {
+  border-bottom: none;
+}
+
+.conv-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.conv-title {
+  font-size: 28rpx;
+  color: #3B2F28;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-meta {
+  margin-top: 6rpx;
+}
+
+.conv-arrow {
+  color: #B5A596;
+  font-size: 40rpx;
+  margin-left: 16rpx;
+}
+
+.more {
+  text-align: center;
+  color: #C23B2E;
+  font-size: 26rpx;
+  padding: 20rpx 0 4rpx;
+}
+
+/* 备考状态卡：倒计时 + 学习概况 */
+.status-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.countdown {
+  background: linear-gradient(135deg, #C23B2E 0%, #A22E23 100%);
+  color: #FFFFFF;
+  text-align: center;
+  padding: 44rpx 24rpx 40rpx;
+}
+
+.countdown-label {
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.countdown-days {
+  font-size: 32rpx;
+  margin-top: 10rpx;
+}
+
+.cd-num {
+  font-size: 96rpx;
+  font-weight: 700;
+  text-shadow: 0 4rpx 12rpx rgba(0, 0, 0, 0.14);
+}
+
+.countdown-meta {
+  font-size: 24rpx;
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 8rpx;
+}
+
+.stat-row {
+  display: flex;
+  padding: 28rpx 0 32rpx;
+}
+
+.stat-item {
+  flex: 1;
+  text-align: center;
+}
+
+.stat-num {
+  font-size: 42rpx;
+  font-weight: 700;
+  color: #C23B2E;
+}
+
+.stat-label {
+  font-size: 24rpx;
+  color: #93816F;
+  margin-top: 4rpx;
+}

@@ -13,13 +13,14 @@ from .models import (
     AgentName,
     AgentResult,
     Evidence,
+    ExamPointResult,
     Intent,
     StudyPlanResult,
     TurnResult,
     TurnStatus,
 )
 from .router import IntentRouter
-from .specialists import MemoryAgent, RetrievalAgent, StudyPlannerAgent
+from .specialists import ExamPointAgent, MemoryAgent, RetrievalAgent, StudyPlannerAgent
 
 
 class AgentDependencyError(RuntimeError):
@@ -53,6 +54,7 @@ class AgentOrchestrator:
         memory: MemoryAgent | None = None,
         retrieval: RetrievalAgent | None = None,
         planner: StudyPlannerAgent | None = None,
+        exam_point: ExamPointAgent | None = None,
         router: IntentRouter | None = None,
         node_timeout_seconds: float = 15.0,
     ) -> None:
@@ -60,12 +62,14 @@ class AgentOrchestrator:
         self._memory = memory
         self._retrieval = retrieval
         self._planner = planner
+        self._exam_point = exam_point
         self._router = router or IntentRouter()
         self._timeout = node_timeout_seconds
         # 最近一轮的检索证据 / 告警 / 意图（供上层组装引用与指标），与检索器 last_diagnostics 同模式
         self.last_evidence: list[Evidence] = []
         self.last_warnings: list[str] = []
         self.last_intent: Intent | None = None
+        self.last_exam_point: ExamPointResult | None = None
 
     async def run(self, context: AgentContext) -> TurnResult:
         prepared = await self._prepare(context)
@@ -73,6 +77,17 @@ class AgentOrchestrator:
             return self._turn_result(prepared, prepared.clarification or "请先补充必要信息。")
         if prepared.status == TurnStatus.NO_RESULT:
             return self._turn_result(prepared, "当前没有检索到相关知识，请稍后再试或补充资料。")
+        if prepared.intent == Intent.EXAM_POINT:
+            agent = self._require(self._exam_point, AgentName.EXAM_POINT)
+            result = await agent.run(
+                prepared.context,
+                evidence=prepared.evidence,
+                memory=prepared.memory,
+            )
+            self._accept_result(prepared.context, result)
+            prepared.results[AgentName.EXAM_POINT] = result
+            self.last_exam_point = ExamPointResult.model_validate(result.payload)
+            return self._turn_result(prepared, "已生成考点清单与关联图谱。")
         answer_result = await self._run_answer(prepared)
         prepared.results[AgentName.ANSWER] = answer_result
         return self._turn_result(prepared, str(answer_result.payload))
@@ -87,6 +102,22 @@ class AgentOrchestrator:
             return
         if prepared.status == TurnStatus.NO_RESULT:
             yield "当前没有检索到相关知识，请稍后再试或补充资料。"
+            return
+        if prepared.intent == Intent.EXAM_POINT:
+            # 考点梳理：流式输出自然语言梳理；结构化结果解析后写入 last_exam_point
+            agent = self._require(self._exam_point, AgentName.EXAM_POINT)
+            async for token in agent.stream(
+                prepared.context,
+                evidence=prepared.evidence,
+                memory=prepared.memory,
+            ):
+                yield token
+            if agent.last_result is not None:
+                self.last_exam_point = agent.last_result
+            if agent.warnings:
+                self.last_warnings = list(dict.fromkeys([*self.last_warnings, *agent.warnings]))
+            if self.last_exam_point is None:
+                yield "暂时无法生成考点清单，请稍后重试。"
             return
         async for token in self._answer.stream(
             prepared.context,
@@ -118,7 +149,8 @@ class AgentOrchestrator:
             prepared.evidence = [Evidence.model_validate(item) for item in retrieval_result.payload]
 
         for name in graph.sequential:
-            if name == AgentName.ANSWER:
+            # ANSWER / EXAM_POINT 在 stream/run 阶段单独处理（避免与流式重复调用模型）
+            if name in (AgentName.ANSWER, AgentName.EXAM_POINT):
                 continue
             result = await self._run_sequential(name, prepared)
             self._accept_result(context, result)
@@ -126,7 +158,6 @@ class AgentOrchestrator:
             if name == AgentName.PLANNER:
                 prepared.plan = StudyPlanResult.model_validate(result.payload)
         return prepared
-
     async def _run_initial(self, name: AgentName, context: AgentContext) -> AgentResult[Any]:
         if name == AgentName.MEMORY:
             return await self._timed(self._require(self._memory, name).run(context))
@@ -138,6 +169,15 @@ class AgentOrchestrator:
         if name == AgentName.PLANNER:
             return await self._timed(
                 self._require(self._planner, name).run(prepared.context)
+            )
+        if name == AgentName.EXAM_POINT:
+            return await self._timed(
+                self._require(self._exam_point, name).run(
+                    prepared.context,
+                    evidence=prepared.evidence,
+                    memory=prepared.memory,
+                ),
+                timeout=60.0,  # 考点梳理需生成结构化清单，放宽超时
             )
         raise AgentDependencyError(f"未知顺序节点: {name}")
 
@@ -153,8 +193,10 @@ class AgentOrchestrator:
         self._accept_result(prepared.context, result)
         return result
 
-    async def _timed(self, awaitable: Awaitable[AgentResult[Any]]) -> AgentResult[Any]:
-        return await asyncio.wait_for(awaitable, timeout=self._timeout)
+    async def _timed(
+        self, awaitable: Awaitable[AgentResult[Any]], timeout: float | None = None
+    ) -> AgentResult[Any]:
+        return await asyncio.wait_for(awaitable, timeout=timeout or self._timeout)
 
     @staticmethod
     def _require(agent, name: AgentName):

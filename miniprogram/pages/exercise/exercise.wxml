@@ -1,0 +1,86 @@
+<view class="page">
+  <!-- 主题横幅 -->
+  <view class="hero" wx:if="{{!questions.length}}">
+    <view class="hero-badge">练</view>
+    <view class="hero-text">
+      <view class="hero-title">考研在线练习</view>
+      <view class="hero-sub">按科目抽题 · 即时评分 · 错题自动入本</view>
+    </view>
+  </view>
+
+  <!-- 出题配置 -->
+  <view class="card config-card" wx:if="{{!questions.length}}">
+    <view class="config-title">出题设置</view>
+    <view class="config-row">
+      <view class="config-label-wrap">
+        <view class="config-dot"></view>
+        <text class="config-label">科目</text>
+      </view>
+      <picker range="{{subjects}}" value="{{subjectIndex}}" bindchange="onSubjectChange">
+        <view class="config-value">{{subjects[subjectIndex]}} <text class="chevron">▾</text></view>
+      </picker>
+    </view>
+    <view class="config-row">
+      <view class="config-label-wrap">
+        <view class="config-dot"></view>
+        <text class="config-label">题数</text>
+      </view>
+      <picker range="{{countOptions}}" value="{{countIndex}}" bindchange="onCountChange">
+        <view class="config-value">{{countOptions[countIndex]}} 题 <text class="chevron">▾</text></view>
+      </picker>
+    </view>
+    <button class="btn-primary generate-btn" bindtap="generate" disabled="{{loading}}">{{loading ? '出题中…' : '生成练习'}}</button>
+    <view class="config-tip muted">生成后提交评分，答错的题可一键加入错题本</view>
+  </view>
+
+  <!-- 答题区 -->
+  <block wx:else>
+    <view class="card score-card" wx:if="{{graded}}">
+      <view class="score-num">{{result.score}}分</view>
+      <view class="score-meta muted">答对 {{result.correct}} / {{result.total}} 题</view>
+    </view>
+
+    <view class="card question" wx:for="{{questions}}" wx:key="question_id">
+      <view class="q-head">
+        <text class="tag {{item.correct === true ? 'tag-ok' : (item.correct === false ? 'tag-no' : '')}}">{{item.question_type}}</text>
+        <text class="tag tag-gray">{{item.subject}}</text>
+        <text class="tag tag-gray" wx:if="{{item.difficulty}}">{{item.difficulty}}</text>
+      </view>
+      <view class="q-stem">{{index + 1}}. {{item.stem}}</view>
+
+      <!-- 单选题 -->
+      <radio-group wx:if="{{item.optionsList.length}}" bindchange="onOptionChange" data-qid="{{item.question_id}}">
+        <label class="option" wx:for="{{item.optionsList}}" wx:for-item="opt" wx:key="key">
+          <radio value="{{opt.key}}" color="#C23B2E" disabled="{{graded}}" />
+          <text class="option-text {{graded && item.correct_answer === opt.key ? 'option-right' : ''}}">
+            {{opt.key}}. {{opt.value}}
+          </text>
+        </label>
+      </radio-group>
+
+      <!-- 主观题 -->
+      <textarea
+        wx:else
+        class="answer-input"
+        placeholder="输入你的答案"
+        value="{{item.user_answer}}"
+        data-qid="{{item.question_id}}"
+        bindinput="onAnswerInput"
+        disabled="{{graded}}"
+      />
+
+      <!-- 评分反馈 -->
+      <view class="feedback" wx:if="{{graded}}">
+        <view class="fb-line {{item.correct ? 'fb-ok' : 'fb-no'}}">
+          {{item.correct ? '✓ 回答正确' : '✗ 回答错误'}}
+          <text wx:if="{{!item.correct && item.correct_answer}}" class="fb-answer">正确答案：{{item.correct_answer}}</text>
+        </view>
+        <view class="fb-analysis" wx:if="{{item.analysis}}">解析：{{item.analysis}}</view>
+        <button class="btn-plain mini-btn" wx:if="{{!item.correct}}" bindtap="addToWrongBook" data-qid="{{item.question_id}}">加入错题本</button>
+      </view>
+    </view>
+
+    <button class="btn-primary" wx:if="{{!graded}}" bindtap="grade" disabled="{{grading}}">提交评分</button>
+    <button class="btn-plain" wx:else bindtap="reset">再来一组</button>
+  </block>
+</view>

@@ -1,8 +1,10 @@
-# ZX-2026-0301 后端 Dockerfile（CPU-only 精简版）
+﻿# ZX-2026-0301 后端 Dockerfile（CPU-only 精简版）
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+ENV PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ENV PIP_TRUSTED_HOST=pypi.tuna.tsinghua.edu.cn
 ENV UPLOAD_DIR=/data/uploads
 ENV UPLOAD_MAX_BYTES=104857600
 
@@ -26,17 +28,17 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app .
 
 # 创建必要目录（上传目录与 docker-compose UPLOAD_DIR 一致）
-RUN mkdir -p /data/faiss_index /data/uploads && \
+RUN mkdir -p /data/uploads && \
     chmod 777 /data
 
 # 安装额外依赖
 RUN pip install --no-cache-dir pymupdf jieba
 
 # 复制入库脚本
-COPY scripts/ingest_knowledge.py ./scripts/
+COPY scripts/ingest_kaoyan_knowledge.py ./scripts/
 
 # 暴露端口
 EXPOSE 8000
 
-# 启动命令
-CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"]
+# 默认启动命令（docker-compose 可通过 command 覆盖）
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

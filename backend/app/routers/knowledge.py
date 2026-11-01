@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import os
 import time
 from typing import Optional
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
@@ -63,14 +64,25 @@ async def _ingest_uploaded_file(file: UploadFile, category: str, sub_category: s
         # 只读入上限 + 1 字节即可判断超限，避免大文件整包读入内存
         content = await file.read(settings.UPLOAD_MAX_BYTES + 1)
         _validate_upload_size(content)
+        file_hash = hashlib.md5(content).hexdigest()
+        service = get_knowledge_service()
+        # 内容指纹去重：同一文件（无论文件名）重复上传直接跳过，不重复入库/向量化
+        existing = await service.find_by_file_hash(file_hash)
+        if existing:
+            return {
+                "file": file.filename,
+                "status": "duplicate",
+                "document_id": existing.get("document_id"),
+                "guide_name": existing.get("guide_name"),
+                "message": "文件内容已存在于知识库，已跳过",
+            }
         unique_name = f"{uuid.uuid4().hex[:8]}{file_ext}"
         file_path = UPLOAD_DIR / unique_name
         with open(file_path, "wb") as f:
             f.write(content)
-        service = get_knowledge_service()
         ingestor = KnowledgeIngestor(service)
         result = await ingestor.ingest_file(
-            file_path, category, display_name=Path(file.filename).stem, sub_category=sub_category
+            file_path, category, display_name=Path(file.filename).stem, sub_category=sub_category, file_hash=file_hash
         )
         return {
             "file": file.filename,
@@ -177,12 +189,14 @@ async def list_documents(
     keyword: str = Query(""),
     _user: dict = Depends(get_current_user),
 ):
-    """获取知识库文档列表（支持一级/二级分类过滤）。"""
+    """获取知识库文档列表（支持一级/二级分类过滤）。普通用户仅可见 user_visible 的教材/笔记，真题仅管理员可见。"""
     try:
         service = get_knowledge_service()
+        visible_only = _user.get("role") != "admin"
         result = await service.list_documents(
             page=page, page_size=page_size, category=category,
             sub_category=sub_category, keyword=keyword,
+            visible_only=visible_only,
         )
         return result
     except Exception as e:
@@ -194,10 +208,10 @@ async def get_document(
     document_id: str,
     _user: dict = Depends(get_current_user),
 ):
-    """获取单个知识库文档。"""
+    """获取单个知识库文档。普通用户无法获取 user_visible=False 的文档（真题）。"""
     try:
         service = get_knowledge_service()
-        doc = await service.get_document(document_id)
+        doc = await service.get_document(document_id, visible_only=_user.get("role") != "admin")
         if not doc:
             raise HTTPException(status_code=404, detail="文档不存在")
         return doc
@@ -323,10 +337,10 @@ async def preview_document(
     document_id: str,
     _user: dict = Depends(get_current_user),
 ):
-    """获取文档预览。"""
+    """获取文档预览。普通用户无法预览 user_visible=False 的文档（真题）。"""
     try:
         service = get_knowledge_service()
-        doc = await service.get_preview(document_id)
+        doc = await service.get_preview(document_id, visible_only=_user.get("role") != "admin")
         if not doc:
             raise HTTPException(status_code=404, detail="文档不存在")
         return doc
@@ -386,11 +400,15 @@ async def get_categories(
 @router.post("/upload")
 async def upload_document(
     file: UploadFile = File(...),
-    category: str = Query("general"),
-    sub_category: str = Query(""),
+    category: str = Form("general"),
+    sub_category: str = Form(""),
     _admin: dict = Depends(require_admin),
 ):
-    """上传文件到知识库（支持二级分类）。"""
+    """上传文件到知识库（支持二级分类）。
+
+    注意：category/sub_category 从 multipart 表单读取（前端 FormData 字段），
+    不能使用 Query，否则前端提交的分类会被忽略而回退默认 general。
+    """
     result = await _ingest_uploaded_file(file, category, sub_category)
     if result["status"] == "failed":
         raise HTTPException(status_code=400, detail=result["error"])
@@ -404,8 +422,8 @@ async def upload_document(
 @router.post("/upload-batch")
 async def upload_batch(
     files: list[UploadFile] = File(...),
-    category: str = Query("general"),
-    sub_category: str = Query(""),
+    category: str = Form("general"),
+    sub_category: str = Form(""),
     _admin: dict = Depends(require_admin),
 ):
     """批量上传文件到知识库（支持二级分类）。"""
@@ -414,7 +432,7 @@ async def upload_batch(
 
         async def _run(file: UploadFile) -> dict:
             async with semaphore:
-                return await _ingest_uploaded_file(file, category)
+                return await _ingest_uploaded_file(file, category, sub_category)
 
         results = await asyncio.gather(*(_run(f) for f in files))
         success_count = sum(1 for r in results if r["status"] == "success")
@@ -461,10 +479,10 @@ async def file_preview(
     document_id: str,
     _user: dict = Depends(get_current_user_flexible),
 ):
-    """返回通用文件预览信息：前端按 preview_strategy 渲染（iframe/text/download）。"""
+    """返回通用文件预览信息：前端按 preview_strategy 渲染（iframe/text/download）。普通用户不可见真题。"""
     try:
         service = get_knowledge_service()
-        doc = await service.get_document(document_id)
+        doc = await service.get_document(document_id, visible_only=_user.get("role") != "admin")
         if not doc:
             raise HTTPException(status_code=404, detail="文档不存在")
         source_file = doc.get("source_file", "")
@@ -502,10 +520,10 @@ async def download_document(
     document_id: str,
     _user: dict = Depends(get_current_user_flexible),
 ):
-    """下载知识库源文件。普通用户（仅查看权限）可调用，返回原始文件流。"""
+    """下载知识库源文件。普通用户不可下载 user_visible=False 的文档（真题）。"""
     try:
         service = get_knowledge_service()
-        doc = await service.get_document(document_id)
+        doc = await service.get_document(document_id, visible_only=_user.get("role") != "admin")
         if not doc:
             raise HTTPException(status_code=404, detail="文档不存在")
         source_file = doc.get("source_file", "")

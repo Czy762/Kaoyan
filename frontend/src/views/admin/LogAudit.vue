@@ -30,10 +30,10 @@
               clearable
               class="filter-select"
             >
-              <el-option label="用户管理" value="user_manage" />
-              <el-option label="膳食生成" value="diet_generation" />
+              <el-option label="用户管理" value="user_freeze" />
+              <el-option label="管理员操作" value="admin_action" />
               <el-option label="违规拦截" value="violation_intercept" />
-              <el-option label="系统配置" value="system_config" />
+              <el-option label="知识库管理" value="knowledge_manage" />
               <el-option label="数据导入" value="data_import" />
             </el-select>
           </div>
@@ -72,7 +72,7 @@
         stripe
         border
         style="margin-top: 16px;"
-        :header-cell-style="{ background: '#F4FAF6', color: 'var(--color-text-regular)' }"
+        :header-cell-style="{ background: '#FBF1EC', color: 'var(--color-text-regular)' }"
       >
         <el-table-column prop="id" label="ID" width="70" align="center" />
         <el-table-column prop="level" label="级别" width="100" align="center">
@@ -167,10 +167,10 @@ function levelLabel(level) {
 
 function categoryLabel(cat) {
   const map = {
-    user_manage: '用户管理',
-    diet_generation: '膳食生成',
+    user_freeze: '用户管理',
+    admin_action: '管理员操作',
     violation_intercept: '违规拦截',
-    system_config: '系统配置',
+    knowledge_manage: '知识库管理',
     data_import: '数据导入'
   }
   return map[cat] || cat || '-'

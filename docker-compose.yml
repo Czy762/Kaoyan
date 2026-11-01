@@ -1,28 +1,31 @@
+# 固定 project name，防止目录改名后 Compose 自动推导新名字导致挂到新的空 volume 丢数据
+name: rag-kaoyan-starterre
+
 services:
   # MongoDB 数据库（带副本集）
   mongodb:
     image: mongo:7.0
-    container_name: shanshi-mongodb
+    container_name: kaoyan-mongodb
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "27018:27017"
     environment:
       MONGO_INITDB_DATABASE: kaoyan
     volumes:
       - mongodb_data:/data/db
     command: --replSet rs0 --bind_ip_all --noauth
     healthcheck:
-      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/shanshi --quiet
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/kaoyan --quiet
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - shanshi-network
+      - kaoyan-network
 
   # 初始化 MongoDB 副本集（延迟启动）
   mongodb-init:
     image: mongo:7.0
-    container_name: shanshi-mongodb-init
+    container_name: kaoyan-mongodb-init
     restart: "no"
     depends_on:
       mongodb:
@@ -32,15 +35,15 @@ services:
       'sleep 5 && mongosh mongodb://mongodb:27017 --eval "rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongodb:27017\"}]})"'
     ]
     networks:
-      - shanshi-network
+      - kaoyan-network
 
   # Redis 缓存
   redis:
     image: redis:7-alpine
-    container_name: shanshi-redis
+    container_name: kaoyan-redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6380:6379"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
@@ -50,12 +53,12 @@ services:
       timeout: 3s
       retries: 5
     networks:
-      - shanshi-network
+      - kaoyan-network
 
   # etcd（Milvus 依赖）
   etcd:
     image: quay.io/coreos/etcd:v3.5.13
-    container_name: shanshi-etcd
+    container_name: kaoyan-etcd
     restart: unless-stopped
     environment:
       ETCD_AUTO_COMPACTION_MODE: revision
@@ -76,16 +79,16 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - shanshi-network
+      - kaoyan-network
 
-  # MinIO（Milvus 依赖）
+  # MinIO（Milvus 依赖 / 对象存储）
   minio:
     image: minio/minio:latest
-    container_name: shanshi-minio
+    container_name: kaoyan-minio
     restart: unless-stopped
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "9002:9000"
+      - "9003:9001"
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin123
@@ -98,20 +101,22 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - shanshi-network
+      - kaoyan-network
 
   # Milvus 向量数据库
   milvus-standalone:
     image: milvusdb/milvus:v2.4.13
-    container_name: shanshi-milvus
+    container_name: kaoyan-milvus
     restart: unless-stopped
     command: ["milvus", "run", "standalone"]
     ports:
-      - "19530:19530"
-      - "9091:9091"
+      - "19531:19530"
+      - "9092:9091"
     environment:
       ETCD_ENDPOINTS: etcd:2379
       MINIO_ADDRESS: minio:9000
+      MINIO_ACCESSKEYID: minioadmin
+      MINIOSECRETACCESSKEY: minioadmin123
     volumes:
       - milvus_data:/var/lib/milvus
     healthcheck:
@@ -123,23 +128,26 @@ services:
       - etcd
       - minio
     networks:
-      - shanshi-network
+      - kaoyan-network
 
   # 后端服务
   backend:
     build:
       context: .
       dockerfile: Dockerfile.backend
-    container_name: shanshi-backend
+    image: kaoyan-backend:latest
+    container_name: kaoyan-backend
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "8001:8000"
     environment:
       - MONGODB_URI=mongodb://mongodb:27017/kaoyan
       - MONGODB_DATABASE=kaoyan
       - REDIS_URL=redis://redis:6379/0
       - MILVUS_URI=http://milvus-standalone:19530
-      - SECRET_KEY=shanshi-2026-rag-diet-secret-abc123456
+      - SECRET_KEY=kaoyan-2026-rag-kaoyan-secret-abc123456
+      - WECHAT_APPID=${WECHAT_APPID}
+      - WECHAT_SECRET=${WECHAT_SECRET}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - LLM_API_BASE=${LLM_API_BASE}
       - LLM_LIGHT_MODEL=${LLM_LIGHT_MODEL}
@@ -147,51 +155,73 @@ services:
       - MULTIMODAL_API_KEY=${MULTIMODAL_API_KEY}
       - MULTIMODAL_API_BASE=${MULTIMODAL_API_BASE}
       - MULTIMODAL_MODEL=${MULTIMODAL_MODEL}
-      - EMBEDDING_API_KEY=${EMBEDDING_API_KEY}
-      - EMBEDDING_API_BASE=${EMBEDDING_API_BASE}
-      - EMBEDDING_MODEL=${EMBEDDING_MODEL}
-      - SQLITE_PATH=/data/diet.db
-      - FAISS_INDEX_PATH=/data/faiss_index
+      - EMBEDDING_API_KEY=any
+      - EMBEDDING_API_BASE=http://embedding:9997/v1
+      - EMBEDDING_MODEL=bge-m3
       - UPLOAD_DIR=/data/uploads
-      - MEDICAL_CONFIDENCE_THRESHOLD=0.85
       - AGENT_NODE_TIMEOUT_SECONDS=15
       - MODEL_TIMEOUT_SECONDS=60
       - PYTHONUNBUFFERED=1
     volumes:
       - backend_data:/data
-      - ./backend/app:/app  # 热更新：挂载本地代码（移除:ro）
+      - ./backend/app:/app  # 热更新：挂载本地代码
       - ./scripts:/app/scripts  # 考研数据导入脚本
-      - ./data:/data/kaoyan  # 考研资料库（data/kaoyan/<科目>/）
+      - ./data/kaoyan:/data/kaoyan  # 考研资料库（data/kaoyan/<科目>/）
       - uploads_data:/data/uploads  # 上传文件持久化卷
-    command: ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port 8000 --reload"]  # 添加--reload
+    command: ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port 8000 --reload"]
     depends_on:
       mongodb:
         condition: service_healthy
       redis:
         condition: service_healthy
       milvus-standalone:
-        condition: service_started
+        condition: service_healthy
+      embedding:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 10s
       retries: 3
     networks:
-      - shanshi-network
+      - kaoyan-network
+
+  # 本地 bge-m3 embedding 服务（自包含镜像，随 compose 一键部署，无需手动启动）
+  embedding:
+    build:
+      context: ./embedding-server
+      dockerfile: Dockerfile.embedding
+    image: kaoyan-embedding:latest
+    container_name: kaoyan-embedding
+    restart: unless-stopped
+    ports:
+      - "9997:9997"
+    environment:
+      - EMBED_THREADS=8
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:9997/health')"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+    networks:
+      - kaoyan-network
 
   # 前端服务（Nginx）
   frontend:
-    image: shanshi-frontend:latest
-    container_name: shanshi-frontend
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    image: kaoyan-frontend:latest
+    container_name: kaoyan-frontend
     restart: unless-stopped
     ports:
-      - "80:80"
+      - "8081:80"
     depends_on:
       - backend
     networks:
-      - shanshi-network
+      - kaoyan-network
 
-# 数据卷
 volumes:
   mongodb_data:
     driver: local
@@ -203,12 +233,11 @@ volumes:
     driver: local
   milvus_data:
     driver: local
-  backend_data:
-    driver: local
   uploads_data:
     driver: local
+  backend_data:
+    driver: local
 
-# 网络
 networks:
-  shanshi-network:
+  kaoyan-network:
     driver: bridge

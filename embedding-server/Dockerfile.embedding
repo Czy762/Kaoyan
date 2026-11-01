@@ -1,0 +1,14 @@
+# 基于已有 kaoyan-embedding 镜像（已含 torch / sentence-transformers / bge-m3 模型），
+# 仅替换修复后的服务脚本，避免重新下载依赖与模型。
+FROM kaoyan-embedding:latest
+
+COPY embed_server.py /app/embed_server.py
+COPY modules.json /app/models/bge-m3/modules.json
+COPY config_sentence_transformers.json /app/models/bge-m3/config_sentence_transformers.json
+COPY pooling_config.json /app/models/bge-m3/1_Pooling/config.json
+
+WORKDIR /app
+
+EXPOSE 9997
+
+CMD ["python", "/app/embed_server.py"]

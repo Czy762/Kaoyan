@@ -13,25 +13,13 @@ export default {
   deleteUser(userId) {
     return request.delete(`/admin/users/${userId}`)
   },
-  getProfiles(params) {
-    return request.get('/admin/profiles', { params })
-  },
-  importProfiles(data) {
-    return request.post('/admin/profiles/import', data)
-  },
-  deleteProfile(profileId) {
-    return request.delete(`/admin/profiles/${profileId}`)
-  },
   getAuditLogs(params) {
     return request.get('/admin/audit-logs', { params })
   },
   getPerformanceMetrics() {
     return request.get('/admin/performance/metrics')
   },
-  checkCompliance(planId) {
-    return request.get(`/admin/meal-plans/check-compliance/${planId}`)
-  },
-  getConflictCases() {
-    return request.get('/admin/conflict-cases')
+  getOverview() {
+    return request.get('/admin/overview')
   }
 }

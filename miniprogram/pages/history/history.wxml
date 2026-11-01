@@ -1,0 +1,15 @@
+<view class="page">
+  <view class="card conv" wx:for="{{conversations}}" wx:key="id" bindtap="open" data-id="{{item.id}}">
+    <view class="conv-main">
+      <view class="conv-title">{{item.title}}</view>
+      <view class="conv-meta muted">{{item.updated_at}} · {{item.message_count}} 条消息</view>
+    </view>
+    <view class="conv-ops">
+      <text class="conv-arrow">›</text>
+      <text class="conv-del" catchtap="remove" data-id="{{item.id}}">删除</text>
+    </view>
+  </view>
+
+  <view class="empty" wx:if="{{!loading && !conversations.length}}">暂无历史会话</view>
+  <view class="empty muted" wx:if="{{loading}}">加载中…</view>
+</view>

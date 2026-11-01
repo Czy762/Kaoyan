@@ -14,11 +14,13 @@
 
 ## AI 服务说明
 
-本项目使用**阿里云 DashScope API**（云端服务），无需本地运行 AI 服务容器：
+本项目采用「对话与多模态云端、嵌入本地」的模型架构：
 
-- **模型**: qwen3-omni-flash（支持图片识别的多模态模型）
-- **配置**: 在 `.env` 文件中配置 API Key
-- **优势**: 无需 GPU，开箱即用，自动支持图片识别
+- **对话模型**: Agnes API（agnes-2.5-pro，OpenAI 兼容），负责文本问答、考点梳理、错题分析、学习规划
+- **多模态模型**: 阿里云 DashScope（qwen3.5-omni-flash），负责图片识别与语音转写
+- **嵌入模型**: 本地 bge-m3（Docker 内 embedding 服务，OpenAI 兼容 :9997），负责知识向量化检索
+- **配置**: 在 `.env` 文件中配置对应 API Key
+- **优势**: 对话/多模态云端 API，嵌入本地推理，自动支持图片识别与语音转写
 
 ## 一键部署命令
 
@@ -66,6 +68,7 @@ docker compose down
                             │
                             ├────▶  Redis (6379)
                             ├────▶  Milvus (19530)
-                            ├────▶  DashScope API (云端)
+                            ├────▶  Agnes API + DashScope (云端 AI)
+                            ├────▶  本地 bge-m3 embedding (:9997)
                             └────▶  MinIO (9000)
 ```

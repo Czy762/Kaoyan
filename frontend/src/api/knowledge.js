@@ -18,12 +18,18 @@ export const knowledgeApi = {
   // PDF在线预览（兼容旧调用，内部转发到 file-preview）
   getPDFUrl: (id) => `/api/knowledge/documents/${id}/pdf-preview?token=${encodeURIComponent(localStorage.getItem('token') || '')}`,
   // 文件上传（onProgress 可选：axios 上传进度回调，用于进度条/动画）
-  uploadSingle: (formData, onProgress) => request.post('/knowledge/upload', formData, {
+  // 注意：服务端为同步"上传 + 解析 + 向量化"，大文件耗时可达数分钟，
+  // 必须用长超时（默认 10 分钟）替代全局 30s 超时，否则会被误判为失败。
+  uploadSingle: (formData, onProgress, signal, timeout = 10 * 60 * 1000) => request.post('/knowledge/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
     onUploadProgress: onProgress,
+    signal,
+    timeout,
   }),
-  uploadBatch: (formData) => request.post('/knowledge/upload-batch', formData, {
+  uploadBatch: (formData, signal, timeout = 10 * 60 * 1000) => request.post('/knowledge/upload-batch', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    signal,
+    timeout,
   }),
   ingestDirectory: (directory, category) => request.post('/knowledge/ingest-directory', null, {
     params: { directory, category },

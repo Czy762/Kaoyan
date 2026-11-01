@@ -26,13 +26,8 @@ class ApplicationServices:
     milvus: MilvusSearchStore
     redis: RedisStateStore
     model_client: Any | None = None
-    multimodal_analyzer: Any | None = None
+    multimodal_client: Any | None = None
     orchestrator: Any | None = None
-    retriever: Any | None = None
-    single_planner: Any | None = None
-    multi_planner: Any | None = None
-    period_plan_builder: Any | None = None
-    period_replanner: Any | None = None
     durable_memory: Any | None = None
     working_memory: Any | None = None
     memory_service: Any | None = None
@@ -81,31 +76,24 @@ async def create_services(settings, factories: ServiceFactories | Any | None = N
         mongo=MongoRepositories(
             client=mongo_client,
             database_name=settings.MONGODB_DATABASE,
-            recipes_collection=settings.MONGODB_RECIPES_COLLECTION,
-            profiles_collection=settings.MONGODB_PROFILES_COLLECTION,
-            plans_collection=settings.MONGODB_PLANS_COLLECTION,
             conversations_collection=settings.MONGODB_CONVERSATIONS_COLLECTION,
             collection_names={
                 "users": settings.MONGODB_USERS_COLLECTION,
-                "profiles": settings.MONGODB_PROFILES_COLLECTION,
                 "memory_items": settings.MONGODB_MEMORY_ITEMS_COLLECTION,
                 "conversations": settings.MONGODB_CONVERSATIONS_COLLECTION,
-                "recipes": settings.MONGODB_RECIPES_COLLECTION,
                 "knowledge_documents": settings.MONGODB_KNOWLEDGE_DOCUMENTS_COLLECTION,
-                "meal_plans": settings.MONGODB_PLANS_COLLECTION,
-                "plan_versions": settings.MONGODB_PLAN_VERSIONS_COLLECTION,
-                "checkins": settings.MONGODB_CHECKINS_COLLECTION,
-                "medical_reports": settings.MONGODB_MEDICAL_REPORTS_COLLECTION,
                 "agent_runs": settings.MONGODB_AGENT_RUNS_COLLECTION,
                 "audit_logs": settings.MONGODB_AUDIT_LOGS_COLLECTION,
                 "outbox_events": settings.MONGODB_OUTBOX_EVENTS_COLLECTION,
                 "uploads": settings.MONGODB_UPLOADS_COLLECTION,
-                "period_plans": settings.MONGODB_PERIOD_PLANS_COLLECTION,
+                "wrong_answers": settings.MONGODB_WRONG_ANSWERS_COLLECTION,
+                "study_plans": settings.MONGODB_STUDY_PLANS_COLLECTION,
+                "profiles": "profiles",
             },
         ),
         milvus=MilvusSearchStore(
             client=milvus_client,
-            collection_name=settings.MILVUS_RECIPE_COLLECTION,
+            collection_name=settings.MILVUS_KNOWLEDGE_COLLECTION,
             index_version=settings.SEARCH_INDEX_VERSION,
         ),
         redis=RedisStateStore(client=redis_client),
@@ -115,47 +103,41 @@ async def create_services(settings, factories: ServiceFactories | Any | None = N
     except Exception as exc:
         logger.warning("MongoDB index setup unavailable: %s", type(exc).__name__)
     try:
-        from app.multimodal import MultimodalAnalyzer, MultimodalClientSettings, OpenAICompatibleMultimodalClient
-        model_settings = MultimodalClientSettings(
-            api_key=settings.MULTIMODAL_API_KEY or settings.OPENAI_API_KEY,
-            api_base=settings.MULTIMODAL_API_BASE or settings.LLM_API_BASE,
-            model=settings.MULTIMODAL_MODEL or settings.LLM_MAIN_MODEL,
+        from app.multimodal import MultimodalClientSettings, OpenAICompatibleMultimodalClient
+        # 文本对话模型（LLM）：普通对话走独立配置（如 agnes），与多模态解耦
+        llm_settings = MultimodalClientSettings(
+            api_key=settings.OPENAI_API_KEY,
+            api_base=settings.LLM_API_BASE,
+            model=settings.LLM_MAIN_MODEL,
         )
-        if model_settings.api_key and model_settings.model:
+        if llm_settings.api_key and llm_settings.model:
             from openai import AsyncOpenAI
             services.model_client = OpenAICompatibleMultimodalClient(
-                model_settings,
+                llm_settings,
                 client=AsyncOpenAI(
-                    api_key=model_settings.api_key,
-                    base_url=model_settings.api_base,
+                    api_key=llm_settings.api_key,
+                    base_url=llm_settings.api_base,
                     timeout=settings.MODEL_TIMEOUT_SECONDS,
                 ),
             )
-            services.multimodal_analyzer = MultimodalAnalyzer(
-                services.model_client,
-                metric_confidence_threshold=settings.MEDICAL_CONFIDENCE_THRESHOLD,
+        # 多模态模型（语音转写 / 图片识别）：仅多模态任务使用
+        mm_settings = MultimodalClientSettings(
+            api_key=settings.MULTIMODAL_API_KEY,
+            api_base=settings.MULTIMODAL_API_BASE,
+            model=settings.MULTIMODAL_MODEL,
+        )
+        if mm_settings.api_key and mm_settings.model:
+            from openai import AsyncOpenAI
+            services.multimodal_client = OpenAICompatibleMultimodalClient(
+                mm_settings,
+                client=AsyncOpenAI(
+                    api_key=mm_settings.api_key,
+                    base_url=mm_settings.api_base,
+                    timeout=settings.MODEL_TIMEOUT_SECONDS,
+                ),
             )
     except Exception as exc:
         logger.warning("Model client unavailable: %s", type(exc).__name__)
-    try:
-        # Imports stay inside the factory so partially deployed planning packages do
-        # not prevent API startup; dependent routes return 503 until wiring exists.
-        from app.planning import MultiPersonPlanner, SinglePersonPlanner
-        from app.period_plans.service import PeriodPlanBuilder, PeriodReplanner
-        services.single_planner = SinglePersonPlanner()
-        services.multi_planner = MultiPersonPlanner()
-        services.period_plan_builder = PeriodPlanBuilder()
-        services.period_replanner = PeriodReplanner()
-    except (ImportError, AttributeError) as exc:
-        logger.warning("Planning runtime unavailable: %s", type(exc).__name__)
-    try:
-        if milvus_client is not None:
-            from app.retrieval.milvus import MilvusHybridSearchAdapter
-            services.retriever = MilvusHybridSearchAdapter(
-                milvus_client, collection_name=settings.MILVUS_RECIPE_COLLECTION
-            )
-    except (ImportError, AttributeError) as exc:
-        logger.warning("Milvus retrieval adapter unavailable: %s", type(exc).__name__)
     try:
         if mongo_client is not None and redis_client is not None:
             from app.infrastructure.memory_store import MongoDurableMemoryStore
@@ -173,7 +155,7 @@ async def create_services(settings, factories: ServiceFactories | Any | None = N
         if services.model_client is not None:
             from app.agents.answer import AnswerAgent
             from app.agents.orchestrator import AgentOrchestrator
-            from app.agents.specialists import MemoryAgent, RetrievalAgent, StudyPlannerAgent
+            from app.agents.specialists import ExamPointAgent, MemoryAgent, RetrievalAgent, StudyPlannerAgent
             from app.retrieval.knowledge_adapter import KnowledgeRetrievalAdapter
             from app.services.study_planner import StudyPlanner
             services.orchestrator = AgentOrchestrator(
@@ -181,6 +163,7 @@ async def create_services(settings, factories: ServiceFactories | Any | None = N
                 memory=MemoryAgent(services.memory_service) if services.memory_service else None,
                 retrieval=RetrievalAgent(KnowledgeRetrievalAdapter(), limit=6),
                 planner=StudyPlannerAgent(StudyPlanner()),
+                exam_point=ExamPointAgent(services.model_client),
             )
             logger.info("Agent orchestrator wired (kaoyan)")
     except (ImportError, AttributeError) as exc:

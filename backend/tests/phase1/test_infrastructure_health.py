@@ -37,7 +37,7 @@ class FakeMilvusClient:
     async def list_collections(self) -> list[str]:
         if not self.healthy:
             raise RuntimeError("milvus unavailable")
-        return ["recipe_embeddings"]
+        return ["knowledge_embeddings"]
 
     async def close(self) -> None:
         self.closed += 1

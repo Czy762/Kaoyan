@@ -2,7 +2,7 @@
   <div class="performance-monitor">
     <div class="page-header">
       <div class="page-title">性能时延监控</div>
-      <div class="page-subtitle">实时监测系统 API 响应时延与违规拦截统计</div>
+      <div class="page-subtitle">实时监测系统 API 响应时延与知识库分布统计</div>
     </div>
 
     <div v-loading="loading" class="monitor-container">
@@ -63,12 +63,12 @@
             <el-icon><CircleCheck /></el-icon>
           </div>
           <div class="metric-content">
-            <div class="metric-label">违规拦截总数</div>
+            <div class="metric-label">今日活跃会话</div>
             <div class="metric-value">
-              <span class="num">{{ metrics.total_intercepts || 0 }}</span>
+              <span class="num">{{ metrics.active_sessions_24h || 0 }}</span>
               <span class="unit">次</span>
             </div>
-            <div class="metric-desc">今日拦截次数</div>
+            <div class="metric-desc">24 小时内对话会话数</div>
           </div>
         </div>
       </div>
@@ -89,7 +89,7 @@
       <div class="chart-row">
         <div class="page-card half-card">
           <div class="card-header">
-            <div class="card-title">违规拦截分类统计</div>
+            <div class="card-title">知识库分类统计</div>
           </div>
           <div ref="barChartRef" class="chart-box" />
         </div>
@@ -109,13 +109,28 @@
 import { ref, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { Timer, Odometer, WarningFilled, CircleCheck, ArrowUp, ArrowDown } from '@element-plus/icons-vue'
 import adminApi from '@/api/admin'
-import * as echarts from 'echarts'
+import { knowledgeApi } from '@/api/knowledge'
+import * as echarts from 'echarts/core'
+import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import {
+  GridComponent,
+  TooltipComponent,
+  LegendComponent,
+  TitleComponent
+} from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+
+echarts.use([
+  BarChart, LineChart, PieChart,
+  GridComponent, TooltipComponent, LegendComponent, TitleComponent,
+  CanvasRenderer
+])
 
 const metrics = ref({
   avg_latency_ms: 0,
   p95_latency_ms: 0,
   latency_over_5s_pct: 0,
-  total_intercepts: 0,
+  active_sessions_24h: 0,
   avg_trend: 0
 })
 
@@ -136,10 +151,10 @@ function trendClass(val) {
   return 'trend-flat'
 }
 
-const mintPalette = ['#1FA971', '#5EC49A', '#CFEADD', '#F0B429', '#E5636A', '#6DB9D6']
+const mintPalette = ['#C23B2E', '#D4A24C', '#F3E2C2', '#E0A22E', '#D64541', '#5B8FB9']
 
 const commonTooltipStyle = {
-  backgroundColor: 'rgba(31, 58, 43, 0.92)',
+  backgroundColor: 'rgba(59, 47, 40, 0.92)',
   borderColor: 'transparent',
   textStyle: { color: '#fff', fontSize: 12 }
 }
@@ -152,19 +167,26 @@ async function fetchMetrics() {
       avg_latency_ms: res.avg_latency_ms ?? 0,
       p95_latency_ms: res.p95_latency_ms ?? 0,
       latency_over_5s_pct: res.latency_over_5s_pct ?? 0,
-      total_intercepts: res.total_intercepts ?? 0,
+      active_sessions_24h: res.active_sessions_24h ?? 0,
       avg_trend: res.avg_trend ?? 0
+    }
+    // 知识库分类统计（真实数据，展示政治/英语/数学/专业课分布）
+    let catStats = null
+    try {
+      catStats = await knowledgeApi.getStatistics()
+    } catch (e) {
+      catStats = null
     }
     await nextTick()
     initLineChart(res)
-    initBarChart(res)
+    initBarChart(catStats)
     initPieChart(res)
   } catch (err) {
     console.error('获取性能指标失败:', err)
     useMockData()
     await nextTick()
     initLineChart(metrics.value)
-    initBarChart(metrics.value)
+    initBarChart(null)
     initPieChart(metrics.value)
   } finally {
     loading.value = false
@@ -176,7 +198,7 @@ function useMockData() {
     avg_latency_ms: 286,
     p95_latency_ms: 523,
     latency_over_5s_pct: 1.8,
-    total_intercepts: 128,
+    active_sessions_24h: 42,
     avg_trend: -5.2
   }
 }
@@ -229,12 +251,12 @@ function initLineChart(data) {
         smooth: true,
         symbol: 'circle',
         symbolSize: 6,
-        lineStyle: { color: '#1FA971', width: 2.5 },
-        itemStyle: { color: '#1FA971' },
+        lineStyle: { color: '#C23B2E', width: 2.5 },
+        itemStyle: { color: '#C23B2E' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(31, 169, 113, 0.25)' },
-            { offset: 1, color: 'rgba(31, 169, 113, 0.02)' }
+            { offset: 0, color: 'rgba(194, 59, 46, 0.25)' },
+            { offset: 1, color: 'rgba(194, 59, 46, 0.02)' }
           ])
         },
         data: yData.reverse()
@@ -257,12 +279,21 @@ function initBarChart(data) {
   if (!barChartRef.value) return
   if (!barChart) barChart = echarts.init(barChartRef.value)
 
-  const categories = ['过敏原拦截', '慢病禁忌拦截', '食材黑名单拦截']
-  const values = [
-    data?.allergen_intercepts ?? 45,
-    data?.chronic_intercepts ?? 32,
-    data?.blacklist_intercepts ?? 51
-  ]
+  // 知识库文档按科目分类统计（真实数据来自 /api/knowledge/statistics）
+  const stats = data?.categories || {}
+  const labelMap = { '政治': '政治', '英语': '英语', '数学': '数学', '专业课': '专业课', 'general': '通用' }
+  const catOrder = ['政治', '英语', '数学', '专业课', 'general']
+  const hasReal = catOrder.some(c => Number(stats[c] || 0) > 0)
+  let categories
+  let values
+  if (hasReal) {
+    categories = catOrder.filter(c => Number(stats[c] || 0) > 0).map(c => labelMap[c] || c)
+    values = catOrder.filter(c => Number(stats[c] || 0) > 0).map(c => stats[c])
+  } else {
+    // 接口不可用时的演示分布
+    categories = ['政治', '英语', '数学', '专业课', '通用']
+    values = [12, 20, 15, 8, 3]
+  }
 
   barChart.setOption({
     tooltip: {
@@ -292,8 +323,8 @@ function initBarChart(data) {
         itemStyle: {
           borderRadius: [0, 6, 6, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-            { offset: 0, color: mintPalette[i] || '#1FA971' },
-            { offset: 1, color: mintPalette[i + 1] || '#5EC49A' }
+            { offset: 0, color: mintPalette[i] || '#C23B2E' },
+            { offset: 1, color: mintPalette[i + 1] || '#D4A24C' }
           ])
         }
       })),
@@ -349,7 +380,7 @@ function initPieChart(data) {
       },
       data: pieData.map((item, i) => ({
         ...item,
-        itemStyle: { color: mintPalette[i] || '#1FA971' }
+        itemStyle: { color: mintPalette[i] || '#C23B2E' }
       }))
     }]
   })

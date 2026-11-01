@@ -1,0 +1,92 @@
+.search-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+
+.search-input {
+  flex: 1;
+  height: 80rpx;
+  background: #FFFFFF;
+  border-radius: 16rpx;
+  padding: 0 24rpx;
+  font-size: 28rpx;
+  color: #3B2F28;
+  border: 2rpx solid #E2C8BA;
+}
+
+.search-btn {
+  height: 80rpx;
+  line-height: 80rpx;
+  margin-left: 16rpx;
+  padding: 0 36rpx;
+  background: linear-gradient(135deg, #C23B2E 0%, #A93226 100%);
+  color: #FFFFFF;
+  border-radius: 16rpx;
+  font-size: 28rpx;
+  box-shadow: 0 6rpx 16rpx rgba(194, 59, 46, 0.24);
+}
+
+.cat-scroll {
+  white-space: nowrap;
+  margin-bottom: 20rpx;
+}
+
+.cat-chip {
+  display: inline-block;
+  padding: 10rpx 32rpx;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  color: #635448;
+  font-size: 26rpx;
+  margin-right: 16rpx;
+  border: 2rpx solid #F0E1D8;
+}
+
+.cat-chip.chip-on {
+  background: linear-gradient(135deg, #C23B2E 0%, #A93226 100%);
+  color: #FFFFFF;
+  border-color: #C23B2E;
+  box-shadow: 0 6rpx 16rpx rgba(194, 59, 46, 0.24);
+}
+
+.doc-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3B2F28;
+  margin-bottom: 10rpx;
+}
+
+.doc-meta {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8rpx;
+}
+
+.doc-file {
+  margin-left: 8rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40%;
+}
+
+.detail-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid #F0E1D8;
+  font-size: 28rpx;
+  color: #3B2F28;
+}
+
+.detail-label {
+  color: #93816F;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+}
+
+.web-tip {
+  text-align: center;
+  margin-top: 16rpx;
+}

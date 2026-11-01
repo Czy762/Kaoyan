@@ -1,8 +1,12 @@
 <template>
   <div class="login-page">
+    <div class="bg-blob blob-1" aria-hidden="true"></div>
+    <div class="bg-blob blob-2" aria-hidden="true"></div>
+    <div class="bg-blob blob-3" aria-hidden="true"></div>
+    <div class="seal" aria-hidden="true">一战成硕<br />金榜题名</div>
     <div class="login-card">
       <div class="card-brand">
-        <div class="brand-icon"><el-icon :size="48"><Food /></el-icon></div>
+        <div class="brand-icon"><el-icon :size="48"><Reading /></el-icon></div>
         <div class="brand-text">
           <div class="brand-title">考研智学助手</div>
           <div class="brand-sub">基于 RAG 的考研学习助手</div>
@@ -23,12 +27,6 @@
                     @keyup.enter="handleLogin">
             <template #prefix><el-icon><Lock /></el-icon></template>
           </el-input>
-        </el-form-item>
-        <el-form-item label="身份">
-          <el-radio-group v-model="form.role" class="role-group">
-            <el-radio value="user">普通用户</el-radio>
-            <el-radio value="admin">管理员</el-radio>
-          </el-radio-group>
         </el-form-item>
         <el-form-item>
           <button class="submit-btn" :disabled="loading" @click.prevent="handleLogin">
@@ -70,7 +68,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/pinia/userStore'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Loading, Food } from '@element-plus/icons-vue'
+import { User, Lock, Loading, Reading } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -81,7 +79,7 @@ const showRegister = ref(false)
 const formRef = ref(null)
 const registerFormRef = ref(null)
 
-const form = reactive({ username: '', password: '', role: 'user' })
+const form = reactive({ username: '', password: '' })
 const rules = {
   username: [
     { required: true, message: '请输入账号', trigger: 'blur' },
@@ -188,7 +186,7 @@ async function handleRegister() {
 .blob-2 {
   width: 300px;
   height: 300px;
-  background: var(--color-success-light);
+  background: #F3E2C2;
   bottom: -50px;
   right: -50px;
   animation-delay: -5s;
@@ -197,10 +195,34 @@ async function handleRegister() {
 .blob-3 {
   width: 200px;
   height: 200px;
-  background: var(--color-warning-light);
+  background: #F9E3DE;
   top: 50%;
   right: 10%;
   animation-delay: -10s;
+}
+
+.seal {
+  position: absolute;
+  top: 34px;
+  right: 36px;
+  z-index: 1;
+  padding: 10px 14px;
+  border: 3px double rgba(194, 59, 46, 0.85);
+  border-radius: 10px;
+  color: var(--color-primary-700);
+  background: rgba(255, 255, 255, 0.55);
+  font-family: 'STKaiti', 'KaiTi', 'SimSun', serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+  letter-spacing: 4px;
+  box-shadow: var(--shadow-sm);
+  transform: rotate(-4deg);
+}
+
+@media (max-width: 640px) {
+  .seal { display: none; }
 }
 
 @keyframes float {
@@ -272,11 +294,10 @@ async function handleRegister() {
   display: flex;
   gap: 16px;
 }
-
 .submit-btn {
   width: 100%;
   height: 48px;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-light));
+  background: linear-gradient(135deg, #D64B3A, #A22E23);
   color: #fff;
   border: none;
   border-radius: 12px;
@@ -291,7 +312,7 @@ async function handleRegister() {
 
   &:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(var(--color-primary-rgb), 0.3);
+    box-shadow: 0 8px 20px rgba(194, 59, 46, 0.3);
   }
 
   &:disabled {

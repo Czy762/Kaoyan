@@ -60,7 +60,8 @@ class WrongBookItem(DomainModel):
 
     id: str = Field(min_length=1)
     owner_id: str = Field(min_length=1)
-    question_id: str = Field(min_length=1)
+    question_id: str = Field(min_length=1, description="题库题目ID，未入库的错题可为空字符串")
+    question_text: str = Field(default="", description="题干文本（未关联题库时直接记录）")
     subject: str = Field(min_length=1)
     user_answer: str = Field(default="", description="用户作答内容")
     error_reason: str = Field(

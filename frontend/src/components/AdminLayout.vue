@@ -2,7 +2,7 @@
   <div class="admin-layout">
     <aside class="sidebar">
       <div class="admin-logo">
-        <span class="logo-icon">📚</span>
+        <span class="logo-icon"><el-icon><Reading /></el-icon></span>
         <span>考研智学助手后台</span>
       </div>
       <el-menu 
@@ -10,7 +10,7 @@
         router 
         background-color="#1d2129" 
         text-color="#c0c6cf" 
-        active-text-color="#409eff"
+        active-text-color="#E05B4B"
         class="admin-menu"
       >
         <el-menu-item index="/admin/dashboard">
@@ -72,7 +72,8 @@ import {
   Monitor,
   Notebook,
   SwitchButton,
-  Collection
+  Collection,
+  Reading
 } from '@element-plus/icons-vue'
 
 const userStore = useUserStore()

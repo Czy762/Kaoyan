@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 from typing import Any, Optional
 from datetime import datetime, timezone
 
@@ -17,8 +18,8 @@ logger = logging.getLogger(__name__)
 # 知识库集合名
 KNOWLEDGE_COLLECTION = "knowledge_embeddings"
 
-# 知识检索缓存（进程级）
-_search_cache: dict[str, list[dict]] = {}
+# 知识检索缓存（进程级）：存 (timestamp, results) 元组，避免写入时不含 age 字段导致 TTL 失效
+_search_cache: dict[str, tuple[float, list[dict]]] = {}
 _CACHE_TTL = 300  # 5 分钟
 
 
@@ -31,6 +32,61 @@ def _sanitize_text(text: str) -> str:
     return text.strip()[:4000]
 
 
+# 检索重排停用词：这些词不参与关键词加权，否则会把政治"考点N"等标题类文档错误顶高
+_RERANK_STOPWORDS = {
+    "的", "了", "是", "什么", "怎么", "怎样", "如何", "吗", "呢", "啊", "吧",
+    "我", "你", "他", "她", "它", "我们", "你们", "他们",
+    "在", "有", "和", "与", "及", "或", "一个", "这个", "那个",
+    "请", "帮", "告诉", "一下", "现在", "目前", "关于", "对于", "根据",
+    "以及", "还是", "或者", "不是", "没有", "可以", "能够", "需要", "应该",
+    "考点", "知识点", "笔记", "总结", "复习", "考研", "考试", "真题",
+    "内容", "方面", "问题", "情况", "方法", "一下", "哪些", "哪些",
+}
+
+
+def _extract_keywords(query: str) -> list[str]:
+    """从中文 query 里提取 2-4 字的核心关键词，过滤停用词与纯标点/数字片段。"""
+    # 按非中文字符切分
+    chunks = re.findall(r"[\u4e00-\u9fff]{2,8}", query)
+    # 这些字出现在关键词里就跳过（避免切出"的考点""是什么"这种碎片）
+    bad_chars = set("的了是在有和与及或吗呢啊吧我你他她它这那请什怎哪")
+    keywords: list[str] = []
+    seen: set[str] = set()
+    for chunk in chunks:
+        for n in (4, 3, 2):
+            for i in range(len(chunk) - n + 1):
+                kw = chunk[i:i + n]
+                if kw in _RERANK_STOPWORDS or kw in seen:
+                    continue
+                if any(c in bad_chars for c in kw):
+                    continue
+                seen.add(kw)
+                keywords.append(kw)
+    keywords.sort(key=len, reverse=True)
+    return keywords[:12]
+
+
+def _keyword_rerank(query: str, results: list[dict]) -> list[dict]:
+    """对向量召回结果做轻量关键词加权：标题/正文命中 query 核心词的加分上浮。"""
+    if not results:
+        return results
+    keywords = _extract_keywords(query)
+    if not keywords:
+        return results
+    for r in results:
+        guide = r.get("guide_name", "") or ""
+        content_head = (r.get("content", "") or "")[:400]
+        bonus = 0.0
+        for kw in keywords:
+            if kw in guide:
+                bonus += 0.10  # 标题命中权重最高
+            elif kw in content_head:
+                bonus += 0.03
+        r["score"] = float(r.get("score", 0)) + bonus
+    results.sort(key=lambda x: x.get("score", 0), reverse=True)
+    return results
+
+
 class KnowledgeService:
     """知识库服务：提供检索、管理、预览功能。"""
 
@@ -41,6 +97,23 @@ class KnowledgeService:
     @property
     def milvus(self) -> MilvusClient | None:
         return self._milvus
+
+    async def _ensure_milvus(self) -> None:
+        """懒重连：启动时序导致 Milvus 未就绪时，首次检索前自动补连，避免一次失败永久禁用向量检索。"""
+        if self._milvus is not None:
+            return
+        try:
+            from pymilvus import MilvusClient
+            from app.core.config import settings as _s
+
+            client = MilvusClient(uri=_s.MILVUS_URI, timeout=max(_s.MILVUS_CONNECT_TIMEOUT_SECONDS, 10))
+            cname = getattr(_s, "MILVUS_KNOWLEDGE_COLLECTION", None) or KNOWLEDGE_COLLECTION
+            if client.has_collection(cname):
+                client.load_collection(cname)
+            self._milvus = client
+            logger.info("Milvus 懒重连成功: %s collection=%s", _s.MILVUS_URI, cname)
+        except Exception as exc:
+            logger.warning("Milvus 懒重连失败（继续走 BM25 兜底）: %s", exc)
 
     @property
     def db(self) -> Any | None:
@@ -60,23 +133,30 @@ class KnowledgeService:
         query: str,
         top_k: int = 5,
         category: str | None = None,
+        document_id: str | None = None,
     ) -> list[dict]:
-        """检索知识库，返回匹配的文档片段。"""
+        """检索知识库，返回匹配的文档片段。
+
+        document_id 非空时，检索限定在该文档内（"去问答大厅提问"的文档级上下文）。
+        """
         if not query or not query.strip():
             return []
 
         query_clean = _sanitize_text(query.strip())
-        cache_key = f"{query_clean}:{top_k}:{category or ''}"
+        cache_key = f"{query_clean}:{top_k}:{category or ''}:{document_id or ''}"
 
         # 检查缓存
         if cache_key in _search_cache:
-            cached = _search_cache[cache_key]
-            if cached and cached[0].get("age", 0) > 60:
+            ts, cached = _search_cache[cache_key]
+            if (time.time() - ts) > _CACHE_TTL:
                 del _search_cache[cache_key]
             else:
                 return cached
 
         results: list[dict] = []
+
+        # 0. 懒重连 Milvus（启动时未就绪也能在首次检索时自动恢复）
+        await self._ensure_milvus()
 
         # 1. Milvus 向量检索（如果可用）
         if self._milvus:
@@ -98,11 +178,16 @@ class KnowledgeService:
                     filter_expr = "enabled == true"
                     if category:
                         filter_expr += f' and category == "{category}"'
+                    if document_id:
+                        filter_expr += f' and document_id == "{document_id}"'
 
                     hits = await _milvus_search(
                         self._milvus, KNOWLEDGE_COLLECTION, vector, top_k * 2, filter_expr
                     )
+                    # 过滤低相关结果：只保留真正"参考了"的内容，避免无关文档混入引用
                     for hit in hits:
+                        if hit.get("score", 0) < 0.36:
+                            continue
                         results.append({
                             "source": "milvus",
                             "score": hit.get("score", 0),
@@ -115,6 +200,16 @@ class KnowledgeService:
                         })
             except Exception as e:
                 logger.warning(f"Milvus 检索失败: {e}")
+                # Milvus 重启/网络波动后单例 client 连接失效且不自动重连：重建客户端，下次检索自动恢复
+                try:
+                    from pymilvus import MilvusClient
+                    from app.core.config import settings as _s
+                    self._milvus = MilvusClient(uri=_s.MILVUS_URI, timeout=5)
+                    cname = getattr(_s, "MILVUS_COLLECTION", None) or "knowledge_embeddings"
+                    if self._milvus.has_collection(cname):
+                        self._milvus.load_collection(cname)
+                except Exception:
+                    self._milvus = None
 
         # 2. MongoDB BM25 检索（备用）
         if self._db is not None and len(results) < top_k:
@@ -124,6 +219,7 @@ class KnowledgeService:
                         "enabled": True,
                         "$text": {"$search": query_clean},
                         **({"category": category} if category else {}),
+                        **({"document_id": document_id} if document_id else {}),
                     },
                     {"score": {"$meta": "textScore"}},
                 ).sort([("score", {"$meta": "textScore"})]).limit(top_k)
@@ -142,8 +238,12 @@ class KnowledgeService:
             except Exception as e:
                 logger.warning(f"MongoDB 文本检索失败: {e}")
 
+        # 3. 关键词重排：向量召回后，对 query 中的核心词在标题/正文中命中的结果加权，
+        #    避免"考点"等泛词把几百个政治"考点N"文档顶到前面、真正相关的数学/专业课文档被淹没。
+        results = _keyword_rerank(query_clean, results)
+
         # 缓存结果
-        _search_cache[cache_key] = results
+        _search_cache[cache_key] = (time.time(), results)
         return results[:top_k]
 
     async def list_documents(
@@ -153,15 +253,22 @@ class KnowledgeService:
         category: str | None = None,
         sub_category: str | None = None,
         keyword: str = "",
+        visible_only: bool = False,
     ) -> dict:
-        """获取知识库文档列表。"""
+        """获取知识库文档列表。visible_only=True 时仅返回普通用户可见（user_visible=True）的文档。"""
         if self._db is None:
             return {"items": [], "total": 0, "page": page, "page_size": page_size}
 
         try:
             query: dict[str, Any] = {}
+            if visible_only:
+                query["user_visible"] = True
             if category:
-                query["category"] = category
+                categories = [c.strip() for c in category.split(",") if c.strip()]
+                if len(categories) > 1:
+                    query["category"] = {"$in": categories}
+                else:
+                    query["category"] = categories[0]
             if sub_category:
                 query["sub_category"] = sub_category
             if keyword:
@@ -180,13 +287,27 @@ class KnowledgeService:
             logger.error(f"获取文档列表失败: {e}")
             return {"items": [], "total": 0, "page": page, "page_size": page_size}
 
-    async def get_document(self, document_id: str) -> dict | None:
-        """获取单个文档。"""
+    async def find_by_file_hash(self, file_hash: str) -> dict | None:
+        """按内容指纹（MD5）查找已入库文档，用于上传去重。"""
+        if self._db is None or not file_hash:
+            return None
+        try:
+            return await self._db.knowledge_documents.find_one({"file_hash": file_hash})
+        except Exception as e:
+            logger.error(f"查找文件哈希失败: {e}")
+            return None
+
+    async def get_document(self, document_id: str, visible_only: bool = False) -> dict | None:
+        """获取单个文档。visible_only=True 时，普通用户不可见（user_visible=False）的文档返回 None。"""
         if self._db is None:
             return None
         try:
             doc = await self._db.knowledge_documents.find_one({"document_id": document_id})
-            return await _doc_to_out(doc) if doc else None
+            if not doc:
+                return None
+            if visible_only and not doc.get("user_visible", True):
+                return None
+            return await _doc_to_out(doc)
         except Exception as e:
             logger.error(f"获取文档失败: {e}")
             return None
@@ -203,9 +324,11 @@ class KnowledgeService:
                 "guide_name": data.get("guide_name", ""),
                 "category": data.get("category", "general"),
                 "sub_category": data.get("sub_category", ""),
+                "file_hash": data.get("file_hash", ""),
                 "content": _sanitize_text(data.get("content", "")),
                 "page": data.get("page", 0),
                 "enabled": data.get("enabled", True),
+                "user_visible": data.get("user_visible", True),
                 "tags": data.get("tags", []),
                 "source_file": data.get("source_file", ""),
                 "file_path": data.get("file_path", ""),
@@ -217,6 +340,9 @@ class KnowledgeService:
             await self._db.knowledge_documents.replace_one(
                 {"document_id": doc["document_id"]}, doc, upsert=True
             )
+            # 新建文档必须同步向量化，否则 Milvus 里没有向量、检索不到
+            await self.vectorize_document(doc, doc.get("content", ""))
+            _search_cache.clear()
             return await _doc_to_out(doc)
         except Exception as e:
             logger.error(f"创建文档失败: {e}")
@@ -241,6 +367,14 @@ class KnowledgeService:
                 {"document_id": document_id}, {"$set": {k: v for k, v in update_fields.items() if v is not None}}
             )
             if result.modified_count > 0:
+                # 内容变更后必须重建向量：先删 Milvus 旧 chunk，再按新 content 向量化
+                new_content = data.get("content")
+                if new_content is not None:
+                    await _milvus_delete_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id)
+                    doc = await self._db.knowledge_documents.find_one({"document_id": document_id})
+                    if doc:
+                        await self.vectorize_document(doc, doc.get("content", ""))
+                _search_cache.clear()
                 return await self.get_document(document_id)
             return None
         except Exception as e:
@@ -255,6 +389,7 @@ class KnowledgeService:
             result = await self._db.knowledge_documents.delete_one({"document_id": document_id})
             if result.deleted_count > 0:
                 await _milvus_delete_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id)
+                _search_cache.clear()
             return result.deleted_count > 0
         except Exception as e:
             logger.error(f"删除文档失败: {e}")
@@ -277,6 +412,7 @@ class KnowledgeService:
                 settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
                 {"enabled": new_enabled},
             )
+            _search_cache.clear()
             return await self.get_document(document_id)
         except Exception as e:
             logger.error(f"切换文档状态失败: {e}")
@@ -293,6 +429,7 @@ class KnowledgeService:
             if result.deleted_count > 0:
                 for document_id in document_ids:
                     await _milvus_delete_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id)
+                _search_cache.clear()
             return result.deleted_count
         except Exception as e:
             logger.error(f"批量删除文档失败: {e}")
@@ -313,6 +450,7 @@ class KnowledgeService:
                         settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
                         {"enabled": enabled},
                     )
+                _search_cache.clear()
             return result.modified_count
         except Exception as e:
             logger.error(f"批量更新文档状态失败: {e}")
@@ -341,14 +479,15 @@ class KnowledgeService:
                         settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
                         {"category": category},
                     )
+                _search_cache.clear()
             return result.modified_count
         except Exception as e:
             logger.error(f"批量修改分类失败: {e}")
             return 0
 
-    async def get_preview(self, document_id: str) -> dict | None:
+    async def get_preview(self, document_id: str, visible_only: bool = False) -> dict | None:
         """获取文档预览（前 2000 字）。"""
-        doc = await self.get_document(document_id)
+        doc = await self.get_document(document_id, visible_only=visible_only)
         if not doc:
             return None
         content = doc.get("content", "")
@@ -539,7 +678,7 @@ async def _milvus_search(
             limit=limit,
             filter=filter_expr,
             output_fields=["document_id", "content", "chunk_id", "page", "guide_name", "category"],
-            search_params={"metric_type": "COSINE", "params": {"radius": 0.5}},
+            search_params={"metric_type": "COSINE", "params": {"radius": 0.3}},
         )
         items = []
         for hits in results:
@@ -567,6 +706,7 @@ async def _doc_to_out(doc: dict) -> dict:
         "content": doc.get("content", ""),
         "page": doc.get("page", 0),
         "enabled": doc.get("enabled", True),
+        "user_visible": doc.get("user_visible", True),
         "tags": doc.get("tags", []),
         "source_file": doc.get("source_file", ""),
         "created_at": doc.get("created_at", "").isoformat() if doc.get("created_at") else None,

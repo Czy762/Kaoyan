@@ -1,5 +1,7 @@
 # 一键启动 AI 服务（Qwen3.5-Omni-Flash）
 
+> 说明：当前默认部署为**对话 Agnes API（agnes-2.5-pro）+ 多模态阿里云 DashScope（qwen3.5-omni-flash）+ 本地 bge-m3 嵌入**。本文档为**可选**的本地 vLLM 部署方案（需 GPU），供离线/自托管场景使用。
+
 ## 方法 1：使用批处理文件（推荐）
 
 双击运行项目根目录下的 `start_ai_service.bat` 文件。

@@ -60,38 +60,22 @@
                 题目图片：{{ attachment.name }}
               </li>
             </ul>
-            <!-- 显示溯源标注 -->
-            <div v-if="message.citations?.length" class="citations-box" :class="{ 'is-streaming': showCaret(message) }">
-              <div class="citations-label">
-                <span class="citations-label-icon" aria-hidden="true">📚</span>
-                知识来源（点击打开参考文件）
-              </div>
-              <div class="citations-list">
-                <div
+            <!-- 显示溯源标注（紧凑 chip） -->
+            <div v-if="message.citations?.length" class="citations-box">
+              <span class="citations-label">知识来源</span>
+              <div class="citations-chips">
+                <button
                   v-for="(cite, ci) in message.citations"
                   :key="cite.document_id + '-' + cite.page + '-' + ci"
-                  class="citation-card"
-                  role="button"
-                  tabindex="0"
-                  :style="{ animationDelay: (ci * 60) + 'ms' }"
+                  class="citation-chip"
+                  :class="{ active: ci === 0 }"
+                  :title="cite.snippet ? cite.snippet.slice(0, 120) : cite.guide_name"
                   @click="openCitation(cite)"
-                  @keydown.enter="openCitation(cite)"
                 >
-                  <span class="citation-rank" aria-hidden="true">{{ ci + 1 }}</span>
-                  <span class="citation-doc-icon" aria-hidden="true">📄</span>
-                  <div class="citation-body">
-                    <div class="citation-title">
-                      <span class="citation-name" :title="cite.guide_name">{{ cite.guide_name }}</span>
-                      <span v-if="cite.page" class="citation-page">第 {{ cite.page }} 页</span>
-                    </div>
-                    <p v-if="cite.snippet" class="citation-snippet" :title="cite.snippet">{{ cite.snippet }}</p>
-                    <div class="citation-file" :class="{ muted: !cite.file_url }">
-                      <template v-if="cite.file_url">📎 {{ cite.file_url.split('#')[0] }}</template>
-                      <template v-else>{{ cite.source_file || '知识片段' }}</template>
-                    </div>
-                  </div>
-                  <span class="citation-open" aria-hidden="true">→</span>
-                </div>
+                  <span class="chip-rank">{{ ci + 1 }}</span>
+                  <span class="chip-name">{{ (cite.guide_name || '').slice(0, 24) }}<span v-if="(cite.guide_name || '').length > 24">…</span></span>
+                  <span v-if="cite.page" class="chip-page">p{{ cite.page }}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -717,143 +701,84 @@ onBeforeUnmount(() => chatStore.cancelStream())
 .preview-download { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 30vh; color: var(--color-text-secondary); }
 .preview-download .no-download-tip { margin: 0; font-size: 13px; color: var(--color-text-tertiary); }
 
-/* 溯源标注样式（卡片化） */
+/* 溯源标注样式（紧凑 chip：一行小胶囊，默认只显示 序号+文档名+页码，snippet 走 hover tooltip） */
 .citations-box {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .citations-label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+.citations-chips {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-regular);
-  margin-bottom: 10px;
-  letter-spacing: 0.02em;
+  flex-wrap: wrap;
 }
-.citations-label-icon { font-size: 14px; }
-.citations-list {
-  display: grid;
-  gap: 8px;
-}
-.citation-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 11px 14px;
+.citation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 10px 3px 4px;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--color-surface-soft), var(--color-surface));
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
   cursor: pointer;
-  position: relative;
-  overflow: hidden;
-  animation: cite-in 0.4s var(--ease-standard) both;
+  font-size: 12px;
+  color: var(--color-text-regular);
   transition:
-    border-color var(--motion-base) var(--ease-standard),
-    box-shadow var(--motion-base) var(--ease-standard),
-    transform var(--motion-fast) var(--ease-standard);
+    border-color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
+  animation: cite-in 0.3s var(--ease-standard) both;
 }
-.citation-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: linear-gradient(180deg, var(--color-accent), var(--color-primary));
-  opacity: 0;
-  transition: opacity var(--motion-base) var(--ease-standard);
-}
-.citation-card:hover,
-.citation-card:focus-visible {
+.citation-chip:hover {
   border-color: var(--color-primary-200);
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
-  outline: none;
+  background: var(--color-primary-50);
+  box-shadow: var(--shadow-sm);
 }
-.citation-card:hover::before,
-.citation-card:focus-visible::before { opacity: 1; }
-.citation-card:active { transform: translateY(0); }
-.citation-rank {
+.citation-chip.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-50);
+}
+.chip-rank {
   flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  margin-top: 2px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
   border-radius: 50%;
+  background: var(--color-primary-100);
+  color: var(--color-primary-700);
+  font-size: 10px;
+  font-weight: 700;
+}
+.citation-chip.active .chip-rank {
   background: var(--color-primary);
   color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  box-shadow: 0 2px 6px rgba(194, 59, 46, 0.3);
 }
-.citation-doc-icon {
-  flex: 0 0 auto;
-  font-size: 18px;
-  margin-top: 1px;
-  line-height: 1;
-}
-.citation-body { flex: 1 1 auto; min-width: 0; }
-.citation-title {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.citation-name {
-  font-size: 14px;
-  font-weight: 600;
+.chip-name {
   color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-weight: 500;
   white-space: nowrap;
-  max-width: 100%;
 }
-.citation-page {
-  flex: 0 0 auto;
+.chip-page {
   font-size: 11px;
   color: var(--color-primary-700);
   background: var(--color-primary-50);
-  border: 1px solid var(--color-primary-200);
-  padding: 1px 8px;
+  padding: 0 6px;
   border-radius: var(--radius-pill);
-}
-.citation-snippet {
-  margin: 5px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.citation-file {
-  font-size: 11px;
-  color: var(--color-primary);
-  margin-top: 5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.citation-file.muted { color: var(--color-text-muted); }
-.citation-open {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--color-text-muted);
-  font-size: 15px;
-  transition: transform var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
-}
-.citation-card:hover .citation-open,
-.citation-card:focus-visible .citation-open {
-  color: var(--color-primary-700);
-  transform: translateX(3px);
+  line-height: 18px;
 }
 @keyframes cite-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
 

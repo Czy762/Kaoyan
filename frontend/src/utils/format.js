@@ -11,6 +11,8 @@ export function formatContentWithMath(content) {
     .replace(/【来源】[^\n]*/g, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+/, '')   // 裁掉 LLM 输出正文前导空行（避免气泡顶部一大块空白）
+    .replace(/\n+$/, '')   // 裁掉尾部多余空行
   const placeholders = []
   let raw = cleaned
     // 先提取块级公式

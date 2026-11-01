@@ -287,14 +287,38 @@ const BOOK_LINES = `
   <path d="M13 19h5M13 24h5M30 19h5M30 24h5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.7"/>`
 
 const COVER_ICONS = {
-  // 政治：旗帜（红旗 + 旗杆 + 底座）
-  '政治': `${SVG_OPEN}<line x1="15" y1="9" x2="15" y2="39" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M15 12h21l-5.5 5.5L36 23H15z" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><path d="M11 39h8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>${SVG_CLOSE}`,
-  // 英语：字母 A（横杠 + 尖顶）
-  '英语': `${SVG_OPEN}<path d="M14 34L24 12l10 22" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><line x1="18.5" y1="27" x2="29.5" y2="27" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>${SVG_CLOSE}`,
-  // 数学：Σ（西格玛求和）
-  '数学': `${SVG_OPEN}<path d="M31 14H17l14 10-14 10h14" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>${SVG_CLOSE}`,
-  // 专业课：芯片（IC 方块 + 引脚）
-  '专业课': `${SVG_OPEN}<rect x="14" y="14" width="20" height="20" rx="3" stroke="#fff" stroke-width="2.4"/><path d="M20 20h8v8h-8z" stroke="#fff" stroke-width="2" opacity="0.9"/><path d="M18 14V9M24 14V9M30 14V9M18 39v-5M24 39v-5M30 39v-5M14 18H9M14 24H9M14 30H9M39 18h-5M39 24h-5M39 30h-5" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.8"/>${SVG_CLOSE}`,
+  // 政治：政府建筑（三角屋顶 + 三根柱子 + 台阶）
+  '政治': `${SVG_OPEN}
+    <path d="M24 7L6 19h36L24 7Z" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
+    <line x1="14" y1="19" x2="14" y2="34" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="24" y1="19" x2="24" y2="34" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="34" y1="19" x2="34" y2="34" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="10" y1="34" x2="38" y2="34" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="8" y1="38" x2="40" y2="38" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+  ${SVG_CLOSE}`,
+  // 英语：对话气泡 + 字母 A（语言翻译）
+  '英语': `${SVG_OPEN}
+    <path d="M8 10h32a4 4 0 014 4v18a4 4 0 01-4 4H26l-8 7v-7H8a4 4 0 01-4-4V14a4 4 0 014-4Z" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M18 31L24 15l6 16" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="20.5" y1="26" x2="27.5" y2="26" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+  ${SVG_CLOSE}`,
+  // 数学：坐标轴 + 抛物线
+  '数学': `${SVG_OPEN}
+    <line x1="10" y1="40" x2="10" y2="6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="10" y1="40" x2="42" y2="40" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M10 6l-2 4M10 6l2 4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M42 40l-4-2M42 40l-4 2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M14 34C18 20 26 13 38 14" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+  ${SVG_CLOSE}`,
+  // 专业课：显示器 + 代码括号
+  '专业课': `${SVG_OPEN}
+    <rect x="6" y="7" width="36" height="26" rx="3" stroke="#fff" stroke-width="2.2"/>
+    <line x1="24" y1="33" x2="24" y2="40" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="16" y1="40" x2="32" y2="40" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M17 16l-4 6 4 6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M31 16l4 6-4 6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="27" y1="15" x2="21" y2="31" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+  ${SVG_CLOSE}`,
   // 通用 / 默认：翻开的书
   'general': `${SVG_OPEN}${BOOK_LINES}${SVG_CLOSE}`,
 }

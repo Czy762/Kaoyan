@@ -20,6 +20,7 @@ class Intent(StrEnum):
     STUDY_PLAN = "study_plan"            # 生成备考学习计划
     PERSONALIZED_QA = "personalized_qa"  # 结合学习记忆的个性化问答
     EXAM_POINT = "exam_point"            # 考点梳理 / 知识点清单与关联图谱
+    OFF_TOPIC = "off_topic"              # 与考研无关 / 领域外问题 → 学长式婉拒，不查库不出引用
 
 
 class AgentName(StrEnum):

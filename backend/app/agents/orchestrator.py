@@ -47,6 +47,13 @@ class _PreparedTurn:
 class AgentOrchestrator:
     """按意图图执行所选节点，并保证轮次隔离（防止跨轮串用结果）。"""
 
+    # 离题/无关问题的学长式婉拒话术（不查库、不出引用、不编造），按轮次轮换
+    _OFF_TOPIC_REPLIES: tuple[str, ...] = (
+        "同学，这个我不太在行哈——我这边是考研助手，主要帮你搞政治、英语、数学、专业课的知识点、真题和备考规划。你这个问题要是换个和考研相关的，比如哪科薄弱、真题怎么啃、时间怎么排，我都能陪你唠。要不咱先从你的备考情况说起？",
+        "哈哈这个超出我的主场了。我擅长的是考研这块儿：给你讲知识点、拆解真题、梳理考点、排复习计划都行。你要是备考上有啥头疼的（哪科没底、时间不够、心态崩了），尽管问，我帮你想办法。",
+    )
+    _off_topic_counter = 0
+
     def __init__(
         self,
         *,
@@ -71,8 +78,19 @@ class AgentOrchestrator:
         self.last_intent: Intent | None = None
         self.last_exam_point: ExamPointResult | None = None
 
+    @classmethod
+    def _next_off_topic_reply(cls) -> str:
+        idx = cls._off_topic_counter % len(cls._OFF_TOPIC_REPLIES)
+        cls._off_topic_counter += 1
+        return cls._OFF_TOPIC_REPLIES[idx]
+
     async def run(self, context: AgentContext) -> TurnResult:
         prepared = await self._prepare(context)
+        if prepared.intent == Intent.OFF_TOPIC:
+            reply = self._next_off_topic_reply()
+            self.last_evidence = []
+            self.last_intent = Intent.OFF_TOPIC
+            return self._turn_result(prepared, reply)
         if prepared.status == TurnStatus.NEEDS_CONFIRMATION:
             return self._turn_result(prepared, prepared.clarification or "请先补充必要信息。")
         if prepared.status == TurnStatus.NO_RESULT:
@@ -97,6 +115,12 @@ class AgentOrchestrator:
         self.last_evidence = prepared.evidence
         self.last_warnings = list(dict.fromkeys(prepared.warnings))
         self.last_intent = prepared.intent
+        if prepared.intent == Intent.OFF_TOPIC:
+            # 离题：不查库、不出引用，直接给学长式婉拒（分条输出模拟流式）
+            reply = self._next_off_topic_reply()
+            for piece in reply:
+                yield piece
+            return
         if prepared.status == TurnStatus.NEEDS_CONFIRMATION:
             yield prepared.clarification or "请先补充必要信息。"
             return

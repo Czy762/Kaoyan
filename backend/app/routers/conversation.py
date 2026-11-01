@@ -541,6 +541,9 @@ async def create_conversation_turn(
                 citations = _filter_citations_by_sources(citations, used_sources)
                 answer = _strip_source_line(answer)
 
+            # 前端只显示相关度最高的前 2 条参考资料（citations 已按检索得分排序，取头部即 top-2）
+            citations = citations[:2]
+
             # 备考信息沉淀到学习记忆（候选，需用户确认后才进入长期记忆）
             memory_id = None
             if any(marker in body.message for marker in _MEMORY_TRIGGERS):

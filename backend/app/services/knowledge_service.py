@@ -158,7 +158,14 @@ class KnowledgeService:
         # 0. 懒重连 Milvus（启动时未就绪也能在首次检索时自动恢复）
         await self._ensure_milvus()
 
-        # 1. Milvus 向量检索（如果可用）
+        # B-3: RRF 融合——向量路与 BM25 路并行各取 top_k*2，按 Reciprocal Rank Fusion
+        #      合并（score = Σ 1/(RRF_K + rank)），任一路缺席时自动退化为另一路，
+        #      避免"向量召回不足才串行补 BM25"导致的边界 case 漏检。
+        rrf_k = 60
+        vector_rows: list[dict] = []   # B-2: 阈值可配置（SEARCH_MIN_VECTOR_SCORE，默认 0.36）
+        bm25_rows: list[dict] = []
+
+        # 1. Milvus 向量检索
         if self._milvus:
             try:
                 from openai import AsyncOpenAI
@@ -186,9 +193,9 @@ class KnowledgeService:
                     )
                     # 过滤低相关结果：只保留真正"参考了"的内容，避免无关文档混入引用
                     for hit in hits:
-                        if hit.get("score", 0) < 0.36:
+                        if hit.get("score", 0) < settings.SEARCH_MIN_VECTOR_SCORE:
                             continue
-                        results.append({
+                        vector_rows.append({
                             "source": "milvus",
                             "score": hit.get("score", 0),
                             "document_id": hit.get("document_id", ""),
@@ -211,8 +218,8 @@ class KnowledgeService:
                 except Exception:
                     self._milvus = None
 
-        # 2. MongoDB BM25 检索（备用）
-        if self._db is not None and len(results) < top_k:
+        # 2. MongoDB BM25 检索（向量路缺席/不足时仍独立召回，交给 RRF 融合）
+        if self._db is not None:
             try:
                 cursor = self._db.knowledge_documents.find(
                     {
@@ -222,23 +229,41 @@ class KnowledgeService:
                         **({"document_id": document_id} if document_id else {}),
                     },
                     {"score": {"$meta": "textScore"}},
-                ).sort([("score", {"$meta": "textScore"})]).limit(top_k)
-                for doc in await cursor.to_list(length=top_k):
-                    if not any(r.get("document_id") == doc.get("document_id") for r in results):
-                        results.append({
-                            "source": "mongodb",
-                            "score": doc.get("score", 0),
-                            "document_id": doc.get("document_id", ""),
-                            "content": _sanitize_text(doc.get("content", "")),
-                            "chunk_id": doc.get("chunk_id", ""),
-                            "page": doc.get("page", 0),
-                            "guide_name": doc.get("guide_name", ""),
-                            "category": doc.get("category", ""),
-                        })
+                ).sort([("score", {"$meta": "textScore"})]).limit(top_k * 2)
+                for doc in await cursor.to_list(length=top_k * 2):
+                    bm25_rows.append({
+                        "source": "mongodb",
+                        "score": doc.get("score", 0),
+                        "document_id": doc.get("document_id", ""),
+                        "content": _sanitize_text(doc.get("content", "")),
+                        "chunk_id": doc.get("chunk_id", ""),
+                        "page": doc.get("page", 0),
+                        "guide_name": doc.get("guide_name", ""),
+                        "category": doc.get("category", ""),
+                    })
             except Exception as e:
                 logger.warning(f"MongoDB 文本检索失败: {e}")
 
-        # 3. 关键词重排：向量召回后，对 query 中的核心词在标题/正文中命中的结果加权，
+        # 3. RRF 融合（同一 chunk 被两路召回时累加 RRF 分；content 取向量路的 chunk 级片段）
+        rrf_scores: dict[str, float] = {}
+        merged: dict[str, dict] = {}
+        for lane in (vector_rows, bm25_rows):
+            for rank, row in enumerate(lane, start=1):
+                key = row.get("chunk_id") or row.get("document_id", "")
+                rrf_scores[key] = rrf_scores.get(key, 0.0) + 1.0 / (rrf_k + rank)
+                # 向量路 chunk 级 content 优先于 BM25 整文档 content
+                if key not in merged or row.get("source") == "milvus":
+                    merged[key] = row
+
+        for key in sorted(rrf_scores, key=rrf_scores.get, reverse=True):
+            row = merged.get(key, {})
+            row = dict(row)
+            # score 归一化：RRF 原始值无界（多路累加），压缩到 (0,1] 保持下游 sort/引用兼容
+            row["score"] = round(min(1.0, rrf_scores[key] * rrf_k), 4)
+            row["rrf_score"] = round(rrf_scores[key], 6)
+            results.append(row)
+
+        # 4. 关键词重排：向量召回后，对 query 中的核心词在标题/正文中命中的结果加权，
         #    避免"考点"等泛词把几百个政治"考点N"文档顶到前面、真正相关的数学/专业课文档被淹没。
         results = _keyword_rerank(query_clean, results)
 
@@ -523,19 +548,31 @@ class KnowledgeService:
         if not content or not content.strip():
             return
         import uuid
-        # 分块：按页面分隔符切块，再按 500 字符细切
+        # 分块：按页面分隔符切块，页内 500 字滑动窗口（步长 400，overlap 100），
+        # 上限 60 块（B-1：原 20 块会把长文档尾部考点截断丢弃）
         page_parts = re.split(r"--- 第\d+页 ---", content)
         chunks = []
+        window, step = 500, 400
         for part in page_parts:
-            for i in range(0, len(part), 500):
-                seg = part[i:i + 500].strip()
-                if seg:
-                    chunks.append(seg)
+            part = part.strip()
+            if not part:
+                continue
+            if len(part) <= window:
+                chunks.append(part)
+            else:
+                i = 0
+                while i < len(part):
+                    seg = part[i:i + window].strip()
+                    if seg:
+                        chunks.append(seg)
+                    if len(part) - i <= window:
+                        break
+                    i += step
         if not chunks:
             chunks = [content[:500].strip()]
         if not chunks:
             return
-        chunks = chunks[:20]  # 限制最多 20 块，控制 API 调用
+        chunks = chunks[:60]  # B-1：上限 20 → 60，长文档完整覆盖
         try:
             from openai import AsyncOpenAI
             from app.core.config import settings
@@ -594,18 +631,23 @@ async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
             mclient.create_index(collection, index_params)
             mclient.load_collection(collection)
             logger.info(f"Milvus 集合 {collection} 已创建并加载, dim={dim}")
-        rows = [{
-            "chunk_id": f"chunk-{uuid.uuid4().hex[:12]}",
-            "document_id": doc.get("document_id", ""),
-            "dense_vector": vec,
-            "content": chunk[:4000],
-            "page": doc.get("page", 0),
-            "guide_name": (doc.get("guide_name", "") or "")[:512],
-            "category": (doc.get("category", "") or "")[:128],
-            "enabled": True,
-        } for chunk, vec in zip(chunks, vectors)]
+        rows = []
+        # 确定性 chunk_id（doc_id + 块序号）：重向量化幂等，重跑不会产生重复行
+        doc_id = str(doc.get("document_id", "") or "unknown")
+        for idx, (chunk, vec) in enumerate(zip(chunks, vectors)):
+            rows.append({
+                "chunk_id": f"{doc_id}-c{idx}",
+                "document_id": doc_id,
+                "dense_vector": vec,
+                "content": chunk[:4000],
+                "page": doc.get("page", 0),
+                "guide_name": (doc.get("guide_name", "") or "")[:512],
+                "category": (doc.get("category", "") or "")[:128],
+                "enabled": True,
+            })
         if rows:
-            mclient.insert(collection_name=collection, data=rows)
+            # upsert：同 chunk_id 覆盖写，保证重复向量化的幂等性
+            mclient.upsert(collection_name=collection, data=rows)
             mclient.flush(collection)
             logger.info(f"向量化完成: {doc.get('guide_name', '')} 共 {len(rows)} 块")
 

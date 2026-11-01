@@ -158,6 +158,8 @@ services:
       - EMBEDDING_API_KEY=any
       - EMBEDDING_API_BASE=http://embedding:9997/v1
       - EMBEDDING_MODEL=bge-m3
+      # 检索链路优化（B-2）：放宽向量相似度下限，0.36 一刀切会误杀"语义相关但措辞不同"的块
+      - SEARCH_MIN_VECTOR_SCORE=0.30
       - UPLOAD_DIR=/data/uploads
       - AGENT_NODE_TIMEOUT_SECONDS=15
       - MODEL_TIMEOUT_SECONDS=60

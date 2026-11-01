@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     )
     MILVUS_KNOWLEDGE_COLLECTION: str = os.getenv("MILVUS_KNOWLEDGE_COLLECTION", "knowledge_embeddings")
     SEARCH_INDEX_VERSION: str = os.getenv("SEARCH_INDEX_VERSION", "v1")
+    # 向量检索最低相似度阈值（COSINE）：低于此分的命中直接丢弃，避免无关文档混入引用。
+    # 0.36 为历史默认（偏严，会误杀"语义相关但措辞不同"的块）；可调低到 0.30 放宽召回。
+    SEARCH_MIN_VECTOR_SCORE: float = float(os.getenv("SEARCH_MIN_VECTOR_SCORE", "0.36"))
 
     REDIS_HOST: str = os.getenv("REDIS_HOST", "redis")
     REDIS_PORT: int = int(os.getenv("REDIS_PORT", "6379"))

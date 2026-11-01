@@ -31,18 +31,30 @@ COLLECTION = "knowledge_embeddings"
 
 
 def _chunks_of(content: str) -> list[str]:
-    """按页分块 → 500 字符切片（与 knowledge_service.vectorize_document 一致）。"""
+    """与 knowledge_service.vectorize_document 完全一致的分块策略：
+    按页切分 → 页内 500 字滑窗（步长 400，overlap 100）→ 上限 60 块。"""
     import re
     page_parts = re.split(r"--- 第\d+页 ---", content)
-    chunks = []
+    chunks: list[str] = []
+    window, step = 500, 400
     for part in page_parts:
-        for i in range(0, len(part), 500):
-            seg = part[i:i + 500].strip()
-            if seg:
-                chunks.append(seg)
+        part = part.strip()
+        if not part:
+            continue
+        if len(part) <= window:
+            chunks.append(part)
+        else:
+            i = 0
+            while i < len(part):
+                seg = part[i:i + window].strip()
+                if seg:
+                    chunks.append(seg)
+                if len(part) - i <= window:
+                    break
+                i += step
     if not chunks:
         chunks = [content[:500].strip()]
-    return chunks[:20]
+    return chunks[:60]
 
 
 async def main() -> int:
@@ -175,9 +187,11 @@ async def main() -> int:
         for job, vec in batch:
             doc = job["doc"]
             chunk_text = job["chunk"]
+            # 确定性 chunk_id（与 knowledge_service 一致）：重跑幂等
+            doc_id = str(doc.get("document_id", "") or "unknown")
             data.append({
-                "chunk_id": f"chunk-{uuid.uuid4().hex[:12]}",
-                "document_id": doc.get("document_id", ""),
+                "chunk_id": f"{doc_id}-c{job['chunk_idx']}",
+                "document_id": doc_id,
                 "dense_vector": vec,
                 "content": chunk_text[:4000],
                 "page": doc.get("page", 0),
@@ -186,10 +200,10 @@ async def main() -> int:
                 "enabled": True,
             })
         try:
-            mc.insert(collection_name=COLLECTION, data=data)
+            mc.upsert(collection_name=COLLECTION, data=data)
             inserted += len(data)
         except Exception as e:
-            logger.warning(f"Milvus insert batch @ {i} 失败: {e}")
+            logger.warning(f"Milvus upsert batch @ {i} 失败: {e}")
 
     mc.flush(COLLECTION)
     stats = mc.get_collection_stats(COLLECTION)

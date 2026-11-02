@@ -52,9 +52,16 @@ class DocumentParser:
             logger.error(f"解析文件失败 {path}: {e}")
             raise
 
+    # 单文档图片上限：避免超大扫描件（22 页 × 大图 = 16 MB base64）撑爆 Mongo 16 MB BSON 上限
+    MAX_IMAGES_PER_DOC = 10
+
     @staticmethod
     async def _parse_pdf(file_path: Path) -> dict[str, Any]:
-        """解析PDF文件，提取文本和图片。"""
+        """解析PDF文件，提取文本和图片。
+
+        纯扫描件（无文字层）时 content 为空但 images 不为空，
+        由调用方 OCR 兜底；图片数量受 MAX_IMAGES_PER_DOC 约束。
+        """
         try:
             import fitz  # pymupdf
         except ImportError:
@@ -65,38 +72,41 @@ class DocumentParser:
             full_text = []
             images = []
             image_counter = 0
-            
+            truncated = False
+
             for page_num, page in enumerate(doc, 1):
                 # 提取文本
                 text = page.get_text()
                 if text.strip():
                     full_text.append(f"--- 第{page_num}页 ---\n{text}")
-                
-                # 提取图片
+
+                # 提取图片（每页第一张，受总量上限约束）
+                if image_counter >= DocumentParser.MAX_IMAGES_PER_DOC:
+                    truncated = True
+                    break
                 img_list = page.get_images(full=True)
-                for img_index, img in enumerate(img_list, 1):
+                if img_list:
                     image_counter += 1
-                    xref = img[0]
+                    xref = img_list[0][0]
                     base_image = doc.extract_image(xref)
                     image_bytes = base_image["image"]
                     image_ext = base_image["ext"]
-                    
-                    # 转换为base64
                     image_b64 = base64.b64encode(image_bytes).decode('utf-8')
                     images.append({
                         "index": image_counter,
                         "page": page_num,
                         "format": image_ext,
                         "data": image_b64,
-                        "description": f"第{page_num}页图片{img_index}"
+                        "description": f"第{page_num}页图片",
                     })
-            
+
             return {
                 "content": "\n\n".join(full_text),
                 "page_count": len(doc),
                 "file_name": file_path.name,
                 "images": images,
                 "image_count": len(images),
+                "images_truncated": truncated,
             }
         finally:
             doc.close()
@@ -183,15 +193,24 @@ class KnowledgeIngestor:
         parsed = await DocumentParser.parse_file(path)
         content = parsed["content"].strip()
 
-        if not content:
-            raise ValueError(f"文件内容为空: {path.name}")
-
-        # 图片 OCR：把 PDF 内嵌图片中的文字识别后并入正文（仅新导入/重新导入的文档生效，失败不影响入库）
+        # 图片 OCR：把 PDF 内嵌图片中的文字识别后并入正文（仅新导入/重新导入的文档生效，失败不影响入库）。
+        # 纯扫描件（content 为空但 images 不为空）也走这里兜底。
+        ocr_content = ""
         if parsed.get("images"):
             ocr_texts = await self._ocr_images(parsed["images"])
             if ocr_texts:
-                content = f"{content}\n\n【文档图片识别文字】\n" + "\n\n".join(ocr_texts)
-                logger.info(f"图片识别并入正文: {len(ocr_texts)} 条")
+                ocr_content = "\n\n".join(ocr_texts)
+                logger.info(f"图片识别: {len(ocr_texts)} 页")
+
+        if content and ocr_content:
+            content = f"{content}\n\n【文档图片识别文字】\n{ocr_content}"
+        elif ocr_content:
+            # 纯扫描件：正文来自 OCR
+            content = ocr_content
+            logger.info(f"纯扫描件，正文由 OCR 生成: {len(content)} 字符")
+
+        if not content:
+            raise ValueError(f"文件内容为空（无可提取文本且 OCR 未识别到内容）: {path.name}")
 
         # 生成文档ID
         document_id = f"doc-{uuid.uuid4().hex[:8]}"

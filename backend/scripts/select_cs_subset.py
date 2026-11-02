@@ -8,6 +8,7 @@
 产出：backend/scripts/cs_import_selection.json
 """
 import json
+import os
 import re
 from pathlib import Path
 
@@ -47,9 +48,10 @@ def main():
     files = sorted(f.name for f in CS_DIR.iterdir() if f.suffix.lower() == ".pdf")
     print(f"总文件数: {len(files)}")
 
-    # 1. 408 全取
-    sel_408 = [n for n in files if n.startswith("408")]
-    print(f"408 全国真题: {len(sel_408)} 份 → 全取")
+    # 1. 408 全国卷只保留年份 >= MIN_408_YEAR（时间越近越好，砍掉过早的真题）
+    MIN_408_YEAR = int(os.environ.get("MIN_408_YEAR", "2015"))
+    sel_408 = [n for n in files if n.startswith("408") and year_of(n) >= MIN_408_YEAR]
+    print(f"408 全国真题 (>= {MIN_408_YEAR}): {len(sel_408)} 份")
 
     # 2. 按 院校 -> 科目代码 -> [文件按年份倒序]
     groups: dict[str, dict[str, list[tuple[int, str]]]] = {}

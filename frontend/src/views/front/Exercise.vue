@@ -235,6 +235,11 @@
               <strong>内置题库</strong>
               <p>按科目随机抽题练习，答错的题自动加入你的题目本</p>
             </button>
+            <button class="mode-card mode-card--ai" :class="{ active: practiceMode === 'ai' }" @click="practiceMode = 'ai'">
+              <span class="mode-icon"><el-icon><MagicStick /></el-icon></span>
+              <strong>AI 智能出题</strong>
+              <p>基于你的知识库资料现场出题，每题带溯源，答错自动进题目本</p>
+            </button>
           </div>
 
           <section v-if="practiceMode" class="practice-setup">
@@ -252,6 +257,31 @@
                 :class="{ active: practiceSubject === s }" @click="practiceSubject = s"
               >{{ catIcon(s) }} {{ s }}</button>
             </div>
+            <div v-if="practiceMode === 'ai'" class="ai-setup">
+              <div class="setup-row">
+                <span>考点方向</span>
+                <el-input
+                  v-model="aiTopic" class="topic-input" clearable
+                  placeholder="可选，如：极限、线性代数；留空则全科覆盖"
+                />
+              </div>
+              <div class="setup-row">
+                <span>难度</span>
+                <el-radio-group v-model="aiDifficulty" size="small">
+                  <el-radio-button :label="1">基础</el-radio-button>
+                  <el-radio-button :label="2">中等</el-radio-button>
+                  <el-radio-button :label="3">较难</el-radio-button>
+                </el-radio-group>
+              </div>
+              <div class="setup-row">
+                <span>题型</span>
+                <el-checkbox-group v-model="aiTypes" size="small">
+                  <el-checkbox-button label="single">单选题</el-checkbox-button>
+                  <el-checkbox-button label="judge">判断题</el-checkbox-button>
+                </el-checkbox-group>
+              </div>
+              <p class="setup-tip">出题基于知识库检索证据，每题标注依据的资料与页码，可回溯核对。</p>
+            </div>
             <div class="setup-row">
               <span>题目数量</span>
               <el-radio-group v-model="practiceCount" size="small">
@@ -266,7 +296,7 @@
               type="primary" size="large" :loading="starting" :disabled="practiceMode === 'mine' && minePool.length === 0"
               @click="startPractice"
             >
-              <el-icon><EditPen /></el-icon>开始答题
+              <el-icon><EditPen /></el-icon>{{ starting && practiceMode === 'ai' ? '正在基于知识库出题…' : '开始答题' }}
             </el-button>
           </section>
         </div>
@@ -274,7 +304,9 @@
         <!-- 答题 -->
         <section v-else-if="practiceQuestions.length && !practiceGraded" class="practice-questions">
           <div class="practice-head">
-            <h3>{{ practiceMode === 'mine' ? '练我的题' : practiceSubject }} · 共 {{ practiceQuestions.length }} 题</h3>
+            <h3>{{ practiceMode === 'mine' ? '练我的题' : practiceSubject }} · 共 {{ practiceQuestions.length }} 题
+              <el-tag v-if="practiceSourceLabel" size="small" effect="plain" class="source-tag">{{ practiceSourceLabel }}</el-tag>
+            </h3>
             <el-button size="small" text @click="resetPractice">重新抽题</el-button>
           </div>
           <div class="practice-progress" aria-label="答题进度">
@@ -286,6 +318,9 @@
               <span class="q-no">{{ index + 1 }}</span>
               <el-tag size="small" effect="plain">{{ q.question_type || '自建题' }}</el-tag>
               <span v-if="q.knowledge_points?.length" class="q-points">{{ q.knowledge_points.join(' / ') }}</span>
+              <span v-if="q.source_title" class="q-source" :title="'出题依据：' + q.source_title">
+                依据《{{ q.source_title }}》{{ q.source_page ? 'p' + q.source_page : '' }}
+              </span>
             </div>
             <p class="q-stem" v-html="renderMath(q.question_text || q.stem)"></p>
             <div v-if="q.options && Object.keys(q.options).length" class="q-options">
@@ -330,6 +365,9 @@
               </svg>
             </div>
             <p class="score-detail">答对 {{ practiceCorrect }} / {{ practiceTotal }} 题</p>
+            <p v-if="practiceMode === 'ai'" class="score-source">
+              本次题目来自{{ quizSource === 'ai' ? ' AI 智能出题（基于你的知识库）' : '内置经典题库（智能出题暂不可用）' }}，错题已自动回流题目本
+            </p>
             <p v-if="topErrorPoints.length" class="score-advice">
               本次错点集中在 <b>{{ topErrorPoints.join('、') }}</b>，建议优先复习
             </p>
@@ -645,6 +683,12 @@ function resetForm() {
 const practiceMode = ref('')
 const practiceSubject = ref('数学')
 const practiceCount = ref(5)
+// AI 智能出题
+const aiTopic = ref('')
+const aiDifficulty = ref(2)
+const aiTypes = ref(['single', 'judge'])
+const quizSessionId = ref('')
+const quizSource = ref('')
 const starting = ref(false)
 const practiceQuestions = ref([])
 const practiceAnswers = ref({})
@@ -662,6 +706,10 @@ const practiceAnsweredCount = computed(() => practiceQuestions.value.filter(q =>
 }).length)
 
 const practiceTotal = computed(() => practiceQuestions.value.length)
+const practiceSourceLabel = computed(() => {
+  if (practiceMode.value !== 'ai') return ''
+  return quizSource.value === 'ai' ? 'AI 智能出题' : '内置题库（降级）'
+})
 const practiceCorrect = computed(() => practiceResults.value.filter(r => r.correct).length)
 const practiceScore = computed(() => practiceTotal.value ? Math.round(practiceCorrect.value / practiceTotal.value * 100) : 0)
 const scoreClass = computed(() => {
@@ -707,6 +755,18 @@ async function startPractice() {
         knowledge_points: i.knowledge_points,
         question_type: i.source === 'practice' ? '错题' : '自建题'
       }))
+    } else if (practiceMode.value === 'ai') {
+      const res = await exerciseApi.quizGenerate({
+        subject: practiceSubject.value,
+        topic: aiTopic.value,
+        difficulty: aiDifficulty.value,
+        count: practiceCount.value,
+        types: aiTypes.value
+      })
+      quizSessionId.value = res.session_id
+      quizSource.value = res.source
+      practiceQuestions.value = res.questions
+      if (res.warnings?.length) ElMessage.warning(res.warnings[0])
     } else {
       const res = await exerciseApi.generate({ subject: practiceSubject.value, count: practiceCount.value })
       if (!res.questions || !res.questions.length) {
@@ -741,6 +801,17 @@ async function submitPractice() {
         ...(byId[q.id] || { gradable: false, message: '未返回结果' }),
         question_text: q.question_text
       }))
+    } else if (practiceMode.value === 'ai') {
+      const res = await exerciseApi.quizGrade({
+        session_id: quizSessionId.value,
+        save_wrong: true,
+        answers: practiceQuestions.value.map(q => ({
+          question_id: q.question_id,
+          answer: practiceAnswers.value[q.question_id] || ''
+        }))
+      })
+      practiceResults.value = res.results.map(r => ({ ...r, question_text: r.stem, question_type: r.question_type }))
+      if (res.saved_wrong > 0) ElMessage.success(`${res.saved_wrong} 道错题已自动加入你的题目本`)
     } else {
       const res = await exerciseApi.grade({
         answers: practiceQuestions.value.map(q => ({
@@ -780,6 +851,7 @@ function resetPractice() {
   practiceAnswers.value = {}
   practiceResults.value = []
   practiceGraded.value = false
+  quizSessionId.value = ''
 }
 
 onMounted(reloadList)
@@ -899,11 +971,13 @@ onMounted(reloadList)
 
 /* 练习 */
 .practice-modes { margin-bottom: var(--space-4); }
-.mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
+.mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-4); margin-bottom: var(--space-5); }
 .mode-card {
   padding: var(--space-5); text-align: left; border: 1px solid var(--color-border); border-radius: var(--radius-lg);
   background: var(--color-surface); cursor: pointer; transition: border-color .2s, transform .2s;
 }
+.mode-card--ai { border-color: var(--color-primary-200); }
+.mode-card--ai .mode-icon { color: var(--color-primary); }
 .mode-card:hover { transform: translateY(-2px); border-color: var(--color-primary-300); }
 .mode-card.active { border-color: var(--color-primary); background: var(--color-primary-50); }
 .mode-icon { display: block; font-size: 28px; margin-bottom: 8px; }
@@ -937,6 +1011,40 @@ onMounted(reloadList)
 .opt-group { display: grid; gap: 8px; }
 .q-option { display: flex; align-items: center; height: auto; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
 .q-input { max-width: 320px; }
+
+/* AI 智能出题 */
+.ai-setup {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-primary-200);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-50);
+  display: grid;
+  gap: 10px;
+}
+.ai-setup .setup-row { align-items: center; }
+.topic-input { max-width: 320px; }
+
+/* 溯源 chip */
+.q-source {
+  margin-left: auto;
+  padding: 2px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40%;
+}
+.source-tag { margin-left: 8px; }
+.score-source {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
 .submit-row { text-align: center; margin-top: var(--space-4); }
 .result-card.correct { border-left: 4px solid var(--color-success); }
 .result-card.wrong { border-left: 4px solid var(--color-danger, var(--color-danger)); }

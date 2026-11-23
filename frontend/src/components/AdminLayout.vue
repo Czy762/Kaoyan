@@ -43,6 +43,12 @@
           <span class="admin-name">{{ userStore.displayName }}</span>
         </div>
         <div class="header-right">
+          <button class="copilot-btn" type="button" :title="openAlertCount ? `${openAlertCount} 条知识库预警` : '管理助手'" @click="copilotVisible = true">
+            <el-badge :value="openAlertCount" :hidden="!openAlertCount" :max="99">
+              <el-icon :size="18"><Bell /></el-icon>
+            </el-badge>
+            <span>管理助手</span>
+          </button>
           <el-button text @click="logout">
             <el-icon><SwitchButton /></el-icon>
             退出
@@ -55,14 +61,53 @@
         <router-view />
       </div>
     </div>
+
+    <!-- 管理助手侧边抽屉 -->
+    <el-drawer v-model="copilotVisible" title="管理助手 · 知识库健康" direction="rtl" size="400px">
+      <div class="copilot-body">
+        <div class="health-toolbar">
+          <el-button type="primary" size="small" :loading="healthChecking" @click="runHealthCheck">
+            <el-icon><MagicStick /></el-icon>立即体检
+          </el-button>
+          <span v-if="healthResult" class="health-overall" :class="'overall-' + healthResult.overall">
+            {{ overallLabel }}
+          </span>
+        </div>
+
+        <el-empty
+          v-if="!alerts.length && !healthChecking"
+          description="暂无预警，知识库运行正常"
+          :image-size="72"
+        />
+
+        <div v-for="a in alerts" :key="a.id" class="alert-card" :class="'alert-' + a.level">
+          <div class="alert-head">
+            <el-tag :type="a.level === 'critical' ? 'danger' : a.level === 'warning' ? 'warning' : 'info'" size="small" effect="light">
+              {{ a.level === 'critical' ? '严重' : a.level === 'warning' ? '警告' : '提示' }}
+            </el-tag>
+            <span class="alert-title">{{ a.title }}</span>
+          </div>
+          <p class="alert-detail">{{ a.detail }}</p>
+          <div class="alert-foot">
+            <span>发现于 {{ fmtTime(a.first_seen_at) }}{{ a.seen_count > 1 ? ` · 已出现 ${a.seen_count} 次` : '' }}</span>
+            <el-button size="small" text type="primary" @click="ackAlert(a)">知道了</el-button>
+          </div>
+        </div>
+
+        <p class="copilot-hint">巡检每天自动执行一次，预警与处理记录均写入日志审计。对话助手即将上线。</p>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
 <script setup>
 import { useUserStore } from '@/pinia/userStore'
 import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import BreadCrumb from './BreadCrumb.vue'
 import {
+  Bell,
+  MagicStick,
   DataAnalysis,
   User,
   Folder,
@@ -79,6 +124,51 @@ import {
 const userStore = useUserStore()
 const router = useRouter()
 
+/* ---------- 管理助手：预警列表 / 红点 / 体检 ---------- */
+import { onMounted, ref } from 'vue'
+import adminApi from '@/api/admin'
+
+const copilotVisible = ref(false)
+const alerts = ref([])
+const openAlertCount = ref(0)
+const healthChecking = ref(false)
+const healthResult = ref(null)
+
+const overallLabel = ref('')
+
+function refreshAlerts() {
+  adminApi.getKbAlerts('open').then((res) => {
+    alerts.value = res.items || []
+    openAlertCount.value = res.open_count || 0
+  }).catch(() => { /* 红点静默失败 */ })
+}
+
+const fmtTime = (v) => (typeof v === 'string' && v.length >= 16 ? v.replace('T', ' ').slice(0, 16) : v || '')
+
+async function runHealthCheck() {
+  healthChecking.value = true
+  try {
+    const res = await adminApi.runKbHealth()
+    healthResult.value = res
+    overallLabel.value = { healthy: '一切正常', info: '有提示', warning: '有警告', critical: '有严重问题' }[res.overall] || res.overall
+    await refreshAlerts()
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || '巡检失败')
+  } finally {
+    healthChecking.value = false
+  }
+}
+
+async function ackAlert(a) {
+  try {
+    await adminApi.ackKbAlert(a.id)
+    alerts.value = alerts.value.filter((x) => x.id !== a.id)
+    openAlertCount.value = Math.max(0, openAlertCount.value - 1)
+  } catch { /* 忽略失败不提示 */ }
+}
+
+onMounted(refreshAlerts)
+
 const logout = () => {
   userStore.logout()
   router.push('/login')
@@ -87,4 +177,87 @@ const logout = () => {
 
 <style scoped lang="scss">
 @import '@/styles/admin.scss';
+
+/* 管理助手 */
+.copilot-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-regular);
+  cursor: pointer;
+  font-size: 13px;
+  transition: border-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+
+  &:hover {
+    border-color: var(--color-primary-200);
+    color: var(--color-primary-700);
+  }
+}
+
+.copilot-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.health-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.health-overall {
+  font-size: 13px;
+  font-weight: var(--weight-semibold);
+}
+.overall-healthy { color: var(--green-deep, #2F6B3C); }
+.overall-info { color: var(--blue, #3F5B72); }
+.overall-warning { color: var(--gold-deep, #8A6A38); }
+.overall-critical { color: var(--red-deep, #7E2E27); }
+
+.alert-card {
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.alert-critical { border-left: 3px solid var(--red, #9C3A31); }
+.alert-warning { border-left: 3px solid var(--gold, #B08D57); }
+.alert-info { border-left: 3px solid var(--blue, #3F5B72); }
+
+.alert-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alert-title {
+  font-weight: var(--weight-semibold);
+  color: var(--ink-1, #211C17);
+  font-size: 13.5px;
+}
+.alert-detail {
+  margin: 8px 0;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--color-text-secondary);
+}
+.alert-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.copilot-hint {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+  line-height: 1.6;
+}
 </style>

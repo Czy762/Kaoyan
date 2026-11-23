@@ -21,5 +21,15 @@ export default {
   },
   getOverview() {
     return request.get('/admin/overview')
+  },
+  // ---------- 管理助手（知识库健康 / 预警） ----------
+  runKbHealth() {
+    return request.post('/admin/kb-health/run')
+  },
+  getKbAlerts(status = 'open') {
+    return request.get('/admin/kb-alerts', { params: { status } })
+  },
+  ackKbAlert(alertId) {
+    return request.post(`/admin/kb-alerts/${alertId}/ack`)
   }
 }

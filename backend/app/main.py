@@ -105,6 +105,27 @@ async def lifespan(app: FastAPI):
 
     services = await create_services(settings, injected_factories)
     app.state.services = services
+
+    # 知识库健康巡检后台任务：启动 90s 后首跑，之后每 24h 一次
+    import asyncio as _asyncio
+
+    async def _kb_health_loop():
+        from .services.kb_health import run_health_checks
+        try:
+            await _asyncio.sleep(90)
+            while True:
+                try:
+                    result = await run_health_checks(services.mongo)
+                    logger.info("[知识库巡检] overall=%s alerts=%s new=%s",
+                                result["overall"], len(result["alerts"]), result["new_alerts"])
+                except Exception as exc:
+                    logger.warning("[知识库巡检] 失败: %s", exc)
+                await _asyncio.sleep(24 * 3600)
+        except _asyncio.CancelledError:
+            pass
+
+    health_task = _asyncio.create_task(_kb_health_loop())
+    app.state.kb_health_task = health_task
     if has_injected_factories or not hasattr(app.state, "dependency_health"):
         app.state.dependency_health = await services.health()
 
@@ -112,6 +133,9 @@ async def lifespan(app: FastAPI):
         async with _legacy_lifespan(app):
             yield
     finally:
+        task = getattr(app.state, "kb_health_task", None)
+        if task:
+            task.cancel()
         await services.close()
 
 
@@ -521,6 +545,7 @@ def _register_routers():
         ("profiles", "app.routers.profiles"),
         ("memory", "app.routers.memory"),
         ("export", "app.routers.export"),
+        ("admin-copilot", "app.routers.admin_copilot"),
     ]
     import importlib
     for name, module_path in routers:

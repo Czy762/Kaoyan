@@ -55,6 +55,7 @@ class MongoRepositories:
             "uploads": [([("owner_id", 1), ("created_at", -1)], {})],
             "wrong_answers": [([("owner_id", 1), ("status", 1), ("updated_at", -1)], {})],
             "study_plans": [([("owner_id", 1), ("updated_at", -1)], {})],
+            "quiz_sessions": [([("owner_id", 1), ("created_at", -1)], {})],
             "profiles": [([("owner_id", 1), ("updated_at", -1)], {})],
         }
         for logical_name, indexes in specs.items():

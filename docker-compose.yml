@@ -61,8 +61,11 @@ services:
     container_name: kaoyan-etcd
     restart: unless-stopped
     environment:
-      ETCD_AUTO_COMPACTION_MODE: revision
-      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      # 元数据保护：改用时间模式压缩（生产推荐）。
+      # 旧配置 revision/1000 会把低频更新的键（集合定义等一次写入的元数据）整键清除，
+      # 曾导致 2026-11-23 集合元数据丢失（向量数据在 MinIO 完好但无法寻址）。
+      ETCD_AUTO_COMPACTION_MODE: periodic
+      ETCD_AUTO_COMPACTION_RETENTION: "1h"
       ETCD_QUOTA_BACKEND_BYTES: "4294967296"
       ETCD_SNAPSHOT_COUNT: "50000"
     command: >
@@ -125,8 +128,10 @@ services:
       timeout: 20s
       retries: 3
     depends_on:
-      - etcd
-      - minio
+      etcd:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
     networks:
       - kaoyan-network
 

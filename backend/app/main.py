@@ -515,6 +515,7 @@ def _register_routers():
         ("wrong-book", "app.routers.wrong_book"),
         ("study-plans", "app.routers.study_plan"),
         ("exercises", "app.routers.exercise"),
+        ("quiz", "app.routers.quiz"),
         ("uploads", "app.routers.uploads"),
         ("knowledge", "app.routers.knowledge"),
         ("profiles", "app.routers.profiles"),

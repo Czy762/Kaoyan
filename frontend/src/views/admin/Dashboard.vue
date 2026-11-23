@@ -98,7 +98,7 @@ const statCards = computed(() => [
     value: overview.value.total_users ?? 0,
     icon: User,
     bg: 'var(--color-primary-50)',
-    color: 'var(--color-primary)',
+    color: '#9C3A31',
     path: '/admin/user-manage'
   },
   {
@@ -128,7 +128,7 @@ const statCards = computed(() => [
   }
 ])
 
-const TOPIC_COLORS = ['#C23B2E', '#D4A24C', '#3E8E5A', '#4A7FC1', '#7B5CD6', '#B7791F', '#8A97A5']
+const TOPIC_COLORS = ['#9C3A31', '#B08D57', '#3F5B72', '#4A6B52', '#7C7264', '#8A6A38', '#C97A6E']
 
 function makeBar(el, data) {
   if (!el || !data.length) return
@@ -139,16 +139,16 @@ function makeBar(el, data) {
     xAxis: {
       type: 'category',
       data: data.map(d => d.name),
-      axisLine: { lineStyle: { color: 'var(--color-border)' } },
-      axisLabel: { color: 'var(--color-text-secondary)', interval: 0 }
+      axisLine: { lineStyle: { color: '#EAE2D6' } },
+      axisLabel: { color: '#7C7264', interval: 0 }
     },
     yAxis: {
       type: 'value',
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: 'var(--color-border)', type: 'dashed' } },
-      axisLabel: { color: 'var(--color-text-secondary)' }
+      splitLine: { lineStyle: { color: '#EAE2D6', type: 'dashed' } },
+      axisLabel: { color: '#7C7264' }
     },
     series: [{
       type: 'bar',
@@ -157,8 +157,8 @@ function makeBar(el, data) {
       itemStyle: {
         borderRadius: [6, 6, 0, 0],
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: '#C23B2E' },
-          { offset: 1, color: '#E8B4A8' }
+          { offset: 0, color: '#9C3A31' },
+          { offset: 1, color: '#C97A6E' }
         ])
       }
     }]
@@ -176,16 +176,16 @@ function makeTrendLine(el, data) {
       type: 'category',
       boundaryGap: false,
       data: data.map(d => d.date),
-      axisLine: { lineStyle: { color: 'var(--color-border)' } },
-      axisLabel: { color: 'var(--color-text-secondary)' }
+      axisLine: { lineStyle: { color: '#EAE2D6' } },
+      axisLabel: { color: '#7C7264' }
     },
     yAxis: {
       type: 'value',
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: 'var(--color-border)', type: 'dashed' } },
-      axisLabel: { color: 'var(--color-text-secondary)' }
+      splitLine: { lineStyle: { color: '#EAE2D6', type: 'dashed' } },
+      axisLabel: { color: '#7C7264' }
     },
     series: [{
       name: '提问次数',
@@ -194,12 +194,12 @@ function makeTrendLine(el, data) {
       smooth: true,
       symbol: 'circle',
       symbolSize: 6,
-      lineStyle: { color: '#C23B2E', width: 3 },
-      itemStyle: { color: '#C23B2E' },
+      lineStyle: { color: '#9C3A31', width: 3 },
+      itemStyle: { color: '#9C3A31' },
       areaStyle: {
         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(194, 59, 46, 0.35)' },
-          { offset: 1, color: 'rgba(194, 59, 46, 0.02)' }
+          { offset: 0, color: 'rgba(156, 58, 49, 0.35)' },
+          { offset: 1, color: 'rgba(156, 58, 49, 0.02)' }
         ])
       }
     }]
@@ -264,31 +264,35 @@ onUnmounted(() => {
 
   .stats-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 20px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
     margin-bottom: 24px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    overflow: hidden;
   }
 
   .stat-card {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 20px 22px;
-    background: var(--color-card);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-card);
-    transition: box-shadow 0.25s ease, transform 0.25s ease;
+    gap: 14px;
+    padding: 18px 20px;
+    background: transparent;
+    border: none;
+    border-left: 1px solid var(--color-border);
+    border-radius: 0;
+    box-shadow: none;
+    transition: background-color var(--motion-fast) var(--ease-standard);
 
     &.clickable {
       cursor: pointer;
       &:hover, &:focus-visible {
-        box-shadow: var(--shadow-card-hover);
-        transform: translateY(-2px);
-        border-color: var(--color-primary-200);
+        background: var(--color-surface-soft);
       }
     }
   }
+  .stats-grid > .stat-card:first-child { border-left: none; }
 
   .stat-icon {
     flex-shrink: 0;
@@ -319,16 +323,26 @@ onUnmounted(() => {
   }
 
   .chart-row {
-    margin-bottom: 20px;
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    gap: 20px;
+    margin: 0 0 20px !important;
+
+    :deep(.el-col) {
+      max-width: none;
+      flex: none;
+      width: 100%;
+      padding: 0 !important;
+    }
   }
 
   .section-card {
-    background: var(--color-card);
+    background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-card);
-    padding: 20px 22px;
-    margin-bottom: 20px;
+    box-shadow: none;
+    padding: 18px 20px;
+    margin-bottom: 0;
   }
 
   .section-header {
@@ -347,25 +361,33 @@ onUnmounted(() => {
   }
 
   .chart-box {
-    height: 300px;
+    height: clamp(240px, 26vh, 320px);
   }
 
   .today-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
+    gap: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
   }
 
   .today-item {
     padding: 18px;
     text-align: center;
-    background: var(--color-surface-soft);
-    border-radius: var(--radius-sm);
+    background: transparent;
+    border-left: 1px solid var(--color-border);
+    border-radius: 0;
+
+    &:first-child { border-left: none; }
 
     .today-value {
+      font-family: var(--font-serif);
       font-size: 26px;
-      font-weight: 700;
+      font-weight: var(--weight-semibold);
       color: var(--color-primary);
+      font-variant-numeric: tabular-nums;
     }
 
     .today-label {

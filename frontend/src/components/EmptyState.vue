@@ -5,26 +5,26 @@
     <div class="es-illust" aria-hidden="true">
       <svg viewBox="0 0 120 100" fill="none" xmlns="http://www.w3.org/2000/svg">
         <!-- 展开的书卷 -->
-        <path d="M22 34c8-6 18-6 26 0v44c-8-6-18-6-26 0V34Z" fill="#FBF3EE" stroke="#C23B2E" stroke-width="1.5" stroke-linejoin="round"/>
-        <path d="M98 34c-8-6-18-6-26 0v44c8-6 18-6 26 0V34Z" fill="#FCF2EF" stroke="#C23B2E" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M22 34c8-6 18-6 26 0v44c-8-6-18-6-26 0V34Z" fill="#FBF3EE" stroke="var(--color-primary)" stroke-width="1.5" stroke-linejoin="round"/>
+        <path d="M98 34c-8-6-18-6-26 0v44c8-6 18-6 26 0V34Z" fill="#FCF2EF" stroke="var(--color-primary)" stroke-width="1.5" stroke-linejoin="round"/>
         <!-- 中缝 -->
-        <line x1="48" y1="30" x2="48" y2="82" stroke="#EDC4B8" stroke-width="1.5"/>
-        <line x1="72" y1="30" x2="72" y2="82" stroke="#EDC4B8" stroke-width="1.5"/>
+        <line x1="48" y1="30" x2="48" y2="82" stroke="var(--color-primary-200)" stroke-width="1.5"/>
+        <line x1="72" y1="30" x2="72" y2="82" stroke="var(--color-primary-200)" stroke-width="1.5"/>
         <!-- 左页文字行 -->
-        <line x1="28" y1="44" x2="42" y2="44" stroke="#EDC4B8" stroke-width="2" stroke-linecap="round"/>
-        <line x1="28" y1="52" x2="42" y2="52" stroke="#F0E1D8" stroke-width="2" stroke-linecap="round"/>
-        <line x1="28" y1="60" x2="40" y2="60" stroke="#F0E1D8" stroke-width="2" stroke-linecap="round"/>
+        <line x1="28" y1="44" x2="42" y2="44" stroke="var(--color-primary-200)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="28" y1="52" x2="42" y2="52" stroke="var(--color-border)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="28" y1="60" x2="40" y2="60" stroke="var(--color-border)" stroke-width="2" stroke-linecap="round"/>
         <!-- 右页文字行 -->
-        <line x1="78" y1="44" x2="92" y2="44" stroke="#EDC4B8" stroke-width="2" stroke-linecap="round"/>
-        <line x1="78" y1="52" x2="92" y2="52" stroke="#F0E1D8" stroke-width="2" stroke-linecap="round"/>
-        <line x1="78" y1="60" x2="90" y2="60" stroke="#F0E1D8" stroke-width="2" stroke-linecap="round"/>
+        <line x1="78" y1="44" x2="92" y2="44" stroke="var(--color-primary-200)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="78" y1="52" x2="92" y2="52" stroke="var(--color-border)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="78" y1="60" x2="90" y2="60" stroke="var(--color-border)" stroke-width="2" stroke-linecap="round"/>
         <!-- 印章 -->
-        <g transform="rotate(-8 86 28)">
-          <rect x="76" y="16" width="24" height="24" rx="4" fill="#C23B2E" opacity="0.92"/>
-          <text x="88" y="34" text-anchor="middle" fill="#fff" font-size="15" font-family="STKaiti, KaiTi, serif">空</text>
+        <g>
+          <rect x="76" y="16" width="24" height="24" rx="3" fill="var(--color-primary)"/>
+          <text x="88" y="33" text-anchor="middle" fill="#fff" font-size="14" font-family="Songti SC, SimSun, serif">空</text>
         </g>
         <!-- 飘带 -->
-        <path d="M14 78c6 4 12 4 18 0" stroke="#D4A24C" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
+        <path d="M14 78c6 4 12 4 18 0" stroke="var(--color-accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
       </svg>
     </div>
     <p class="es-title">{{ title }}</p>
@@ -60,8 +60,8 @@ defineProps({
   animation: es-in 0.4s var(--ease-standard, ease) both;
 }
 .es-illust svg { width: 100%; height: 100%; }
-.es-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-text-primary, #3B2F28); }
-.es-sub { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--color-text-secondary, #93816F); max-width: 30ch; }
+.es-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-text-primary, var(--color-text-primary)); }
+.es-sub { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--color-text-secondary, var(--color-text-secondary)); max-width: 30ch; }
 .es-actions { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .empty-state.compact {
   padding: 14px 8px;

@@ -72,7 +72,7 @@
         stripe
         border
         style="margin-top: 16px;"
-        :header-cell-style="{ background: '#FBF1EC', color: 'var(--color-text-regular)' }"
+        :header-cell-style="{ background: 'var(--color-surface-muted)', color: 'var(--color-text-regular)' }"
       >
         <el-table-column prop="id" label="ID" width="70" align="center" />
         <el-table-column prop="level" label="级别" width="100" align="center">

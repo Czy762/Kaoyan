@@ -151,10 +151,10 @@ function trendClass(val) {
   return 'trend-flat'
 }
 
-const mintPalette = ['#C23B2E', '#D4A24C', '#F3E2C2', '#E0A22E', '#D64541', '#5B8FB9']
+const mintPalette = ['#9C3A31', '#B08D57', '#4A6B52', '#3F5B72', '#C97A6E', '#8A6A38']
 
 const commonTooltipStyle = {
-  backgroundColor: 'rgba(59, 47, 40, 0.92)',
+  backgroundColor: 'rgba(33, 28, 23, 0.92)',
   borderColor: 'transparent',
   textStyle: { color: '#fff', fontSize: 12 }
 }
@@ -225,24 +225,24 @@ function initLineChart(data) {
       data: ['平均时延', 'P95时延'],
       right: 0,
       top: 0,
-      textStyle: { color: 'var(--color-text-regular)', fontSize: 12 }
+      textStyle: { color: '#4B433A', fontSize: 12 }
     },
     grid: { left: 40, right: 20, top: 40, bottom: 30 },
     xAxis: {
       type: 'category',
       data: xData.reverse(),
-      axisLine: { lineStyle: { color: 'var(--color-border)' } },
-      axisLabel: { color: 'var(--color-text-secondary)', fontSize: 11 },
+      axisLine: { lineStyle: { color: '#EAE2D6' } },
+      axisLabel: { color: '#7C7264', fontSize: 11 },
       axisTick: { show: false }
     },
     yAxis: {
       type: 'value',
       name: 'ms',
-      nameTextStyle: { color: 'var(--color-text-muted)', fontSize: 11 },
+      nameTextStyle: { color: '#A79B8B', fontSize: 11 },
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: 'var(--color-border)', type: 'dashed' } },
-      axisLabel: { color: 'var(--color-text-muted)', fontSize: 11 }
+      splitLine: { lineStyle: { color: '#EAE2D6', type: 'dashed' } },
+      axisLabel: { color: '#A79B8B', fontSize: 11 }
     },
     series: [
       {
@@ -251,12 +251,12 @@ function initLineChart(data) {
         smooth: true,
         symbol: 'circle',
         symbolSize: 6,
-        lineStyle: { color: '#C23B2E', width: 2.5 },
-        itemStyle: { color: '#C23B2E' },
+        lineStyle: { color: '#9C3A31', width: 2.5 },
+        itemStyle: { color: '#9C3A31' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(194, 59, 46, 0.25)' },
-            { offset: 1, color: 'rgba(194, 59, 46, 0.02)' }
+            { offset: 0, color: 'rgba(156, 58, 49, 0.25)' },
+            { offset: 1, color: 'rgba(156, 58, 49, 0.02)' }
           ])
         },
         data: yData.reverse()
@@ -267,8 +267,8 @@ function initLineChart(data) {
         smooth: true,
         symbol: 'circle',
         symbolSize: 5,
-        lineStyle: { color: '#F0B429', width: 2, type: 'dashed' },
-        itemStyle: { color: '#F0B429' },
+        lineStyle: { color: '#B08D57', width: 2, type: 'dashed' },
+        itemStyle: { color: '#B08D57' },
         data: p95Data.reverse()
       }
     ]
@@ -306,15 +306,15 @@ function initBarChart(data) {
       type: 'value',
       axisLine: { show: false },
       axisTick: { show: false },
-      splitLine: { lineStyle: { color: 'var(--color-border)', type: 'dashed' } },
-      axisLabel: { color: 'var(--color-text-muted)', fontSize: 11 }
+      splitLine: { lineStyle: { color: '#EAE2D6', type: 'dashed' } },
+      axisLabel: { color: '#A79B8B', fontSize: 11 }
     },
     yAxis: {
       type: 'category',
       data: categories,
-      axisLine: { lineStyle: { color: 'var(--color-border)' } },
+      axisLine: { lineStyle: { color: '#EAE2D6' } },
       axisTick: { show: false },
-      axisLabel: { color: 'var(--color-text-regular)', fontSize: 12 }
+      axisLabel: { color: '#4B433A', fontSize: 12 }
     },
     series: [{
       type: 'bar',
@@ -323,8 +323,8 @@ function initBarChart(data) {
         itemStyle: {
           borderRadius: [0, 6, 6, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-            { offset: 0, color: mintPalette[i] || '#C23B2E' },
-            { offset: 1, color: mintPalette[i + 1] || '#D4A24C' }
+            { offset: 0, color: mintPalette[i] || '#9C3A31' },
+            { offset: 1, color: mintPalette[i + 1] || '#B08D57' }
           ])
         }
       })),
@@ -332,7 +332,7 @@ function initBarChart(data) {
       label: {
         show: true,
         position: 'right',
-        color: 'var(--color-text-regular)',
+        color: '#4B433A',
         fontSize: 12
       }
     }]
@@ -360,7 +360,7 @@ function initPieChart(data) {
       orient: 'vertical',
       right: 10,
       top: 'center',
-      textStyle: { color: 'var(--color-text-regular)', fontSize: 12 },
+      textStyle: { color: '#4B433A', fontSize: 12 },
       itemWidth: 10,
       itemHeight: 10
     },
@@ -380,7 +380,7 @@ function initPieChart(data) {
       },
       data: pieData.map((item, i) => ({
         ...item,
-        itemStyle: { color: mintPalette[i] || '#C23B2E' }
+        itemStyle: { color: mintPalette[i] || '#9C3A31' }
       }))
     }]
   })
@@ -435,24 +435,29 @@ onBeforeUnmount(() => {
 
   .metric-cards {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    overflow: hidden;
   }
 
   .metric-card {
-    background: var(--color-card);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-card);
-    padding: 20px;
+    background: transparent;
+    border: none;
+    border-left: 1px solid var(--color-border);
+    border-radius: 0;
+    box-shadow: none;
+    padding: 18px 20px;
     display: flex;
     align-items: flex-start;
-    gap: 16px;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    gap: 14px;
+    transition: background-color var(--motion-fast) var(--ease-standard);
 
+    &:first-child { border-left: none; }
     &:hover {
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-card-hover);
+      background: var(--color-surface-soft);
     }
   }
 

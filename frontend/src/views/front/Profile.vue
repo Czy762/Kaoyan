@@ -521,10 +521,10 @@ onMounted(() => {
 
   .info-card {
     background: var(--color-surface);
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
-    box-shadow: var(--shadow-card);
-    padding: 28px;
+    box-shadow: none;
+    padding: 22px;
     margin-bottom: 20px;
   }
 
@@ -542,7 +542,7 @@ onMounted(() => {
       width: 72px;
       height: 72px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #D4A24C 0%, #C23B2E 100%);
+      background: linear-gradient(135deg, var(--color-accent) 0%, var(--color-primary) 100%);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -550,7 +550,7 @@ onMounted(() => {
       font-size: 28px;
       font-weight: 600;
       flex-shrink: 0;
-      box-shadow: 0 6px 20px rgba(194, 59, 46, 0.25);
+      box-shadow: none;
     }
 
     .user-main {

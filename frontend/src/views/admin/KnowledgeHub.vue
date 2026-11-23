@@ -4,7 +4,7 @@
     <div class="page-header">
       <h2>📚 考研知识库管理</h2>
       <div class="header-actions">
-        <el-button type="success" @click="openUploadDialog">
+        <el-button type="primary" @click="openUploadDialog">
           <el-icon><Upload /></el-icon> 上传文件
         </el-button>
         <el-button type="primary" @click="openBatchUploadDialog">
@@ -71,8 +71,8 @@
 
     <!-- 文档列表 -->
     <el-card shadow="never">
-      <div v-if="selectedRows.length" class="batch-toolbar" style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #f5f7fa; border-radius: 4px; margin-bottom: 12px; flex-wrap: wrap;">
-        <span style="font-size: 13px; color: #606266;">已选 {{ selectedRows.length }} 项</span>
+      <div v-if="selectedRows.length" class="batch-toolbar" style="display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--color-surface-muted); border-radius: 4px; margin-bottom: 12px; flex-wrap: wrap;">
+        <span style="font-size: var(--text-sm); color: var(--ink-2);">已选 {{ selectedRows.length }} 项</span>
         <el-button size="small" type="success" @click="batchToggleSelected(true)">批量启用</el-button>
         <el-button size="small" type="warning" @click="batchToggleSelected(false)">批量禁用</el-button>
         <el-button size="small" type="primary" @click="openBatchCategoryDialog">批量改分类</el-button>
@@ -252,7 +252,7 @@
               :stroke-width="14"
               :status="batchStatus"
             />
-            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #909399; margin-top: 6px;">
+            <div style="display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--ink-4); margin-top: 6px;">
               <span>已完成 {{ batchSuccessCount + batchFailedCount + batchCancelledCount + batchDuplicateCount }}/{{ batchFiles.length }}</span>
               <span v-if="batchUploading">正在上传，可随时停止</span>
               <span v-else-if="stoppingBatch">正在停止…</span>
@@ -270,31 +270,31 @@
               :key="idx"
               style="display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #f2f3f5;"
             >
-              <el-icon v-if="f.status === 'uploading'" class="is-loading" style="color: #409eff; font-size: 16px; margin-top: 2px;"><Loading /></el-icon>
-              <el-icon v-else-if="f.status === 'vectorizing'" class="is-loading" style="color: #b98f4a; font-size: 16px; margin-top: 2px;"><Loading /></el-icon>
-              <el-icon v-else-if="f.status === 'success'" style="color: #67c23a; font-size: 16px; margin-top: 2px;"><CircleCheckFilled /></el-icon>
-              <el-icon v-else-if="f.status === 'failed'" style="color: #f56c6c; font-size: 16px; margin-top: 2px;"><CircleCloseFilled /></el-icon>
-              <el-icon v-else-if="f.status === 'cancelled'" style="color: #909399; font-size: 16px; margin-top: 2px;"><RemoveFilled /></el-icon>
-              <el-icon v-else-if="f.status === 'duplicate'" style="color: #e6a23c; font-size: 16px; margin-top: 2px;"><WarningFilled /></el-icon>
-              <el-icon v-else style="color: #909399; font-size: 16px; margin-top: 2px;"><Document /></el-icon>
+              <el-icon v-if="f.status === 'uploading'" class="is-loading" style="color: var(--blue); font-size: 16px; margin-top: 2px;"><Loading /></el-icon>
+              <el-icon v-else-if="f.status === 'vectorizing'" class="is-loading" style="color: var(--color-sage); font-size: 16px; margin-top: 2px;"><Loading /></el-icon>
+              <el-icon v-else-if="f.status === 'success'" style="color: var(--green); font-size: 16px; margin-top: 2px;"><CircleCheckFilled /></el-icon>
+              <el-icon v-else-if="f.status === 'failed'" style="color: var(--red); font-size: 16px; margin-top: 2px;"><CircleCloseFilled /></el-icon>
+              <el-icon v-else-if="f.status === 'cancelled'" style="color: var(--ink-4); font-size: 16px; margin-top: 2px;"><RemoveFilled /></el-icon>
+              <el-icon v-else-if="f.status === 'duplicate'" style="color: var(--gold); font-size: 16px; margin-top: 2px;"><WarningFilled /></el-icon>
+              <el-icon v-else style="color: var(--ink-4); font-size: 16px; margin-top: 2px;"><Document /></el-icon>
               <div style="flex: 1; min-width: 0;">
                 <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 20px;">
                   <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" :title="f.name">{{ f.name }}</span>
-                  <span v-if="f.status === 'uploading'" style="color: #409eff; white-space: nowrap;">上传中 {{ f.progress }}%</span>
-                  <span v-else-if="f.status === 'vectorizing'" style="color: #b98f4a; white-space: nowrap;">解析向量化中…</span>
-                  <span v-else-if="f.status === 'failed'" style="color: #f56c6c; white-space: nowrap;">失败</span>
-                  <span v-else-if="f.status === 'success'" style="color: #67c23a; white-space: nowrap;">成功</span>
-                  <span v-else-if="f.status === 'cancelled'" style="color: #909399; white-space: nowrap;">已取消</span>
-                  <span v-else-if="f.status === 'duplicate'" style="color: #e6a23c; white-space: nowrap;">已存在</span>
-                  <span v-else style="color: #909399; white-space: nowrap;">等待中</span>
+                  <span v-if="f.status === 'uploading'" style="color: var(--blue); white-space: nowrap;">上传中 {{ f.progress }}%</span>
+                  <span v-else-if="f.status === 'vectorizing'" style="color: var(--color-sage); white-space: nowrap;">解析向量化中…</span>
+                  <span v-else-if="f.status === 'failed'" style="color: var(--red); white-space: nowrap;">失败</span>
+                  <span v-else-if="f.status === 'success'" style="color: var(--green); white-space: nowrap;">成功</span>
+                  <span v-else-if="f.status === 'cancelled'" style="color: var(--ink-4); white-space: nowrap;">已取消</span>
+                  <span v-else-if="f.status === 'duplicate'" style="color: var(--gold); white-space: nowrap;">已存在</span>
+                  <span v-else style="color: var(--ink-4); white-space: nowrap;">等待中</span>
                 </div>
                 <div v-if="f.status === 'uploading'" style="height: 4px; background: #e4e7ed; border-radius: 2px; margin-top: 6px; overflow: hidden;">
-                  <div :style="{ width: (f.progress || 0) + '%', height: '100%', background: '#409eff', borderRadius: '2px', transition: 'width 0.3s ease' }"></div>
+                  <div :style="{ width: (f.progress || 0) + '%', height: '100%', background: 'var(--blue)', borderRadius: '2px', transition: 'width 0.3s ease' }"></div>
                 </div>
                 <div v-else-if="f.status === 'vectorizing'" style="height: 4px; background: #e4e7ed; border-radius: 2px; margin-top: 6px; overflow: hidden;">
-                  <div style="width: 40%; height: 100%; background: linear-gradient(90deg, #e8c47c, #b98f4a); border-radius: 2px; animation: indeterminate-slide 1.2s ease-in-out infinite;"></div>
+                  <div style="width: 40%; height: 100%; background: linear-gradient(90deg, #e8c47c, var(--color-sage)); border-radius: 2px; animation: indeterminate-slide 1.2s ease-in-out infinite;"></div>
                 </div>
-                <div v-else-if="f.status === 'failed'" style="font-size: 12px; color: #f56c6c; margin-top: 2px; word-break: break-all;">{{ f.error }}</div>
+                <div v-else-if="f.status === 'failed'" style="font-size: var(--text-xs); color: var(--red); margin-top: 2px; word-break: break-all;">{{ f.error }}</div>
               </div>
             </div>
             <!-- 超出预览条数时：显示剩余数量，点击展开/收起 -->
@@ -923,17 +923,48 @@ onMounted(() => {
   h2 { margin: 0; font-size: 20px; }
 }
 
+/* 四个统计值合并成一条指标带，不再是四张 el-card 并排 */
 .stats-row {
-  margin-bottom: 20px;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0 0 20px !important;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+
+  :deep(.el-col) {
+    max-width: none;
+    flex: none;
+    padding: 0 !important;
+  }
 }
 
 .stat-card {
-  text-align: center;
-  .stat-value { font-size: 28px; font-weight: bold; color: #409eff; }
-  .stat-value.success { color: #67c23a; }
-  .stat-value.warning { color: #e6a23c; }
-  .stat-label { color: #909399; font-size: 14px; margin-top: 5px; }
+  height: 100%;
+  border: none !important;
+  border-left: 1px solid var(--color-border) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  text-align: left;
+
+  :deep(.el-card__body) { padding: 18px 22px !important; }
+
+  .stat-value {
+    font-family: var(--font-serif);
+    font-size: 30px;
+    font-weight: var(--weight-semibold);
+    line-height: 1.1;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-value.success { color: var(--color-text-primary); }
+  .stat-value.warning { color: var(--color-primary); }
+  .stat-label { color: var(--color-text-secondary); font-size: var(--text-xs); margin-top: 4px; }
 }
+.stats-row :deep(.el-col:first-child) .stat-card { border-left: none !important; }
 
 .filter-card {
   margin-bottom: 16px;
@@ -965,7 +996,7 @@ onMounted(() => {
 }
 
 .content-preview {
-  color: #606266;
+  color: var(--ink-2);
   font-size: 13px;
 }
 
@@ -980,7 +1011,7 @@ onMounted(() => {
   gap: 8px;
   margin-top: 8px;
   font-size: 13px;
-  color: #606266;
+  color: var(--ink-2);
 }
 
 /* 文件列表「展开全部/收起」 */
@@ -991,13 +1022,13 @@ onMounted(() => {
   gap: 2px;
   padding: 9px 12px;
   font-size: 13px;
-  color: var(--color-primary, #C23B2E);
+  color: var(--color-primary, var(--color-primary));
   cursor: pointer;
   user-select: none;
   transition: background 0.2s ease;
 
   &:hover {
-    background: #f5f7fa;
+    background: var(--color-surface-muted);
   }
 }
 
@@ -1007,7 +1038,7 @@ onMounted(() => {
   align-items: center;
   gap: 10px;
   font-size: 12px;
-  color: #909399;
+  color: var(--ink-4);
   margin-top: 6px;
 }
 
@@ -1015,7 +1046,7 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #b98f4a;
+  color: var(--color-sage);
 }
 
 @keyframes indeterminate-slide {
@@ -1047,15 +1078,15 @@ onMounted(() => {
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
-    background: #f5f7fa;
+    background: var(--color-surface-muted);
     font-size: 12px;
-    color: #909399;
+    color: var(--ink-4);
   }
   .preview-body {
     pre {
       white-space: pre-wrap;
       word-break: break-all;
-      background: #f5f7fa;
+      background: var(--color-surface-muted);
       padding: 16px;
       border-radius: 4px;
       max-height: 400px;
@@ -1064,7 +1095,7 @@ onMounted(() => {
   }
   .preview-footer {
     margin-top: 12px;
-    color: #909399;
+    color: var(--ink-4);
     font-size: 12px;
     text-align: right;
     display: flex;
@@ -1078,7 +1109,7 @@ onMounted(() => {
     justify-content: center;
     gap: 12px;
     height: 30vh;
-    color: #909399;
+    color: var(--ink-4);
   }
 }
 </style>

@@ -445,16 +445,17 @@ onUnmounted(() => {
 
   .page-seal {
     flex: 0 0 auto;
-    width: 52px;
-    height: 52px;
+    width: 46px;
+    height: 46px;
     display: grid;
     place-items: center;
-    border-radius: 14px;
-    background: linear-gradient(135deg, #D64B3A, #A22E23);
-    color: #fff;
-    font-family: 'STKaiti', 'KaiTi', serif;
-    font-size: 24px;
-    box-shadow: 0 6px 16px rgba(194, 59, 46, 0.25);
+    border-radius: var(--radius-sm);
+    background: var(--color-primary);
+    color: var(--color-text-inverse);
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: var(--weight-semibold);
+    box-shadow: none;
   }
 
   h2 { margin: 0 0 6px; font-size: 26px; color: var(--color-text-primary); }
@@ -507,10 +508,10 @@ onUnmounted(() => {
   }
 
   &.active {
-    background: linear-gradient(135deg, #D64B3A, #A22E23);
+    background: linear-gradient(135deg, var(--color-primary), var(--color-primary-700));
     color: #fff;
     border-color: transparent;
-    box-shadow: 0 4px 12px rgba(194, 59, 46, 0.30);
+    box-shadow: 0 4px 12px rgba(156, 58, 49, 0.30);
   }
 }
 
@@ -535,27 +536,26 @@ onUnmounted(() => {
   border: 1px solid var(--color-border);
   overflow: hidden;
   cursor: pointer;
-  transition: all var(--motion-base) var(--ease-standard);
+  transition: border-color var(--motion-base) var(--ease-standard), background-color var(--motion-base) var(--ease-standard);
   display: flex;
   flex-direction: column;
-  box-shadow: var(--shadow-card);
+  box-shadow: none;
 
   &:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--shadow-card-hover);
-    border-color: var(--color-primary-200);
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-soft);
   }
 
   .guide-cover {
-    height: 92px;
+    height: 64px;
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
 
     .cover-icon {
-      width: 52px;
-      height: 52px;
+      width: 38px;
+      height: 38px;
       display: grid;
       place-items: center;
       border-radius: 50%;
@@ -566,11 +566,11 @@ onUnmounted(() => {
     }
   }
 
-  .cover-general       { background: linear-gradient(135deg, #D4A24C, #B98F4A); }
-  .cover-politics      { background: linear-gradient(135deg, #D64541, #A22E23); }
-  .cover-english       { background: linear-gradient(135deg, #4A7FC1, #2F5E9E); }
-  .cover-math          { background: linear-gradient(135deg, #3E8E5A, #256E40); }
-  .cover-major         { background: linear-gradient(135deg, #7B5CD6, #5A3FA8); }
+  .cover-general       { background: linear-gradient(135deg, var(--gold), var(--gold-deep)); }
+  .cover-politics      { background: linear-gradient(135deg, var(--color-primary), var(--color-primary-700)); }
+  .cover-english       { background: linear-gradient(135deg, var(--blue), var(--blue-deep)); }
+  .cover-math          { background: linear-gradient(135deg, var(--green), var(--green-deep)); }
+  .cover-major         { background: linear-gradient(135deg, #5E564B, #3A342C); }
 
   .guide-body {
     padding: 16px 18px 18px;

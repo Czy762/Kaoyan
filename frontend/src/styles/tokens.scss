@@ -1,0 +1,112 @@
+/* ============================================================
+   设计令牌扩展 —— 新中式书卷
+   ------------------------------------------------------------
+   说明：
+   - global.scss 里已有完整的基础 token，本文件只补充「新增维度」：
+     字体族、字阶、墨色/纸色语义别名、强调色族。
+   - 不覆盖 global.scss 的既有变量，避免层叠歧义。
+   - 组件层请优先用这里的语义别名，不要再写死 hex。
+   ============================================================ */
+
+:root {
+  /* ---------- 字体族 ---------- */
+  /* 标题：宋体承担书卷气，不依赖网络字体，走系统字体栈 */
+  --font-serif: 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'STSong',
+    'SimSun', 'PingFang SC', serif;
+  /* 正文：黑体 */
+  --font-sans: 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei',
+    -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* 数字/代码：等宽，让统计数字对齐 */
+  --font-mono: 'SF Mono', 'JetBrains Mono', Consolas, 'Cascadia Code',
+    'Courier New', monospace;
+
+  /* ---------- 字阶（7 级，1.25 比例近似） ---------- */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --text-3xl: 34px;
+  --text-4xl: 44px;
+
+  /* ---------- 行高 ---------- */
+  --leading-tight: 1.25;
+  --leading-snug: 1.4;
+  --leading-normal: 1.6;
+  --leading-relaxed: 1.75;
+
+  /* ---------- 字重 ---------- */
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ---------- 纸与墨（语义别名） ---------- */
+  --paper: #FBF8F2;
+  --paper-2: #F4EEE4;
+  --paper-3: #EFE7DA;
+  --ink-1: #211C17;
+  --ink-2: #4B433A;
+  --ink-3: #7C7264;
+  --ink-4: #A79B8B;
+  --line-1: #EAE2D6;
+  --line-2: #D9CDBC;
+
+  /* ---------- 朱砂（品牌强调色族） ---------- */
+  --red: #9C3A31;
+  --red-deep: #7D2C25;
+  --red-soft: #F8EAE6;
+  --red-line: #E8CBC4;
+
+  /* ---------- 辅助色族（科目 / 状态） ---------- */
+  --gold: #B08D57;
+  --gold-deep: #8A6A38;
+  --gold-soft: #F5ECDD;
+  --green: #4A6B52;
+  --green-deep: #39533F;
+  --green-soft: #EDF2ED;
+  --blue: #3F5B72;
+  --blue-deep: #32495B;
+  --blue-soft: #EBF0F4;
+
+  /* ---------- 兼容别名 ----------
+     组件里零星使用的旧名字，统一指到上面同一套值，
+     避免 var() 解析失败导致颜色丢失。 */
+  --color-gold: var(--gold);
+  --color-primary-300: var(--color-primary-200);
+  --color-text-tertiary: var(--ink-4);
+
+  /* ---------- 发丝线 / 描边 ---------- */
+  --hairline: 1px solid var(--line-1);
+  --hairline-strong: 1px solid var(--line-2);
+
+  /* ---------- 内容宽度 ---------- */
+  --wrap-narrow: 760px;
+  --wrap: 1120px;
+  --wrap-wide: 1360px;
+}
+
+/* 标题统一走衬线，字重不过粗（避免油墨感）
+   注意：SimSun 只有 400 一个字重，写 600 会触发浏览器伪粗体，
+   笔画会发糊、宋体的衬线特征被抹平，反而不像宋体。
+   所以这里固定 400，层级靠字号与字距拉开。 */
+h1, h2, h3, h4,
+.h-serif {
+  font-family: var(--font-serif);
+  font-weight: var(--weight-normal);
+  /* 禁止浏览器伪粗体，否则宋体笔画会糊成一块 */
+  font-synthesis-weight: none;
+  line-height: var(--leading-tight);
+  letter-spacing: 0.02em;
+  color: var(--ink-1);
+}
+
+/* 数字统一走等宽，避免跳动 */
+.num,
+.tabular {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}

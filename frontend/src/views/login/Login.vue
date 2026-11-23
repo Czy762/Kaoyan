@@ -207,18 +207,17 @@ async function handleRegister() {
   right: 36px;
   z-index: 1;
   padding: 10px 14px;
-  border: 3px double rgba(194, 59, 46, 0.85);
-  border-radius: 10px;
-  color: var(--color-primary-700);
-  background: rgba(255, 255, 255, 0.55);
-  font-family: 'STKaiti', 'KaiTi', 'SimSun', serif;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 1.5;
+  border: 1px solid var(--red-line);
+  border-radius: var(--radius-xs);
+  color: var(--red);
+  background: var(--red-soft);
+  font-family: var(--font-serif);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  line-height: 1.6;
   text-align: center;
   letter-spacing: 4px;
-  box-shadow: var(--shadow-sm);
-  transform: rotate(-4deg);
+  box-shadow: none;
 }
 
 @media (max-width: 640px) {
@@ -255,9 +254,12 @@ async function handleRegister() {
 
   .brand-text {
     .brand-title {
-      font-size: 24px;
-      font-weight: 700;
-      color: var(--color-text-primary);
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: var(--weight-normal);
+      font-synthesis-weight: none;
+      letter-spacing: 0.06em;
+      color: var(--ink-1);
       margin-bottom: 4px;
     }
 
@@ -274,8 +276,10 @@ async function handleRegister() {
 
   .card-title {
     font-size: 20px;
-    font-weight: 600;
-    color: var(--color-text-primary);
+    font-weight: var(--weight-normal);
+    font-synthesis-weight: none;
+    letter-spacing: 0.04em;
+    color: var(--ink-1);
     margin: 0 0 8px;
   }
 
@@ -297,7 +301,7 @@ async function handleRegister() {
 .submit-btn {
   width: 100%;
   height: 48px;
-  background: linear-gradient(135deg, #D64B3A, #A22E23);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-700));
   color: #fff;
   border: none;
   border-radius: 12px;
@@ -312,7 +316,7 @@ async function handleRegister() {
 
   &:hover:not(:disabled) {
     transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(194, 59, 46, 0.3);
+    box-shadow: 0 8px 20px rgba(156, 58, 49, 0.3);
   }
 
   &:disabled {

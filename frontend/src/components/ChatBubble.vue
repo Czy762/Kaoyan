@@ -34,7 +34,7 @@ defineProps({
     background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-accent) 100%);
     color: #fff;
     border-bottom-right-radius: 6px;
-    box-shadow: 0 4px 16px rgba(194, 59, 46, 0.25);
+    box-shadow: 0 4px 16px rgba(156, 58, 49, 0.25);
   }
 
   .avatar {

@@ -246,44 +246,89 @@ onMounted(loadPlans)
 .page-header { margin-bottom: var(--space-6); }
 .page-title-row { display: flex; align-items: center; gap: 14px; }
 .page-seal {
-  flex: 0 0 auto; width: 52px; height: 52px; display: grid; place-items: center;
-  border-radius: 14px; background: linear-gradient(135deg, #D64B3A, #A22E23); color: #fff;
-  font-family: 'STKaiti', 'KaiTi', serif; font-size: 24px;
-  box-shadow: 0 6px 16px rgba(194, 59, 46, 0.25);
+  flex: 0 0 auto; width: 46px; height: 46px; display: grid; place-items: center;
+  border-radius: var(--radius-sm); background: var(--color-primary); color: var(--color-text-inverse);
+  font-family: var(--font-serif); font-size: 22px; font-weight: var(--weight-semibold);
+  box-shadow: none;
 }
-.page-header h2 { margin: 0; color: var(--color-text-primary); font-size: 24px; }
+.page-header h2 { margin: 0; color: var(--color-text-primary); font-size: var(--text-2xl); }
 .page-header p { margin: 6px 0 0; color: var(--color-text-secondary); }
 
-.phase-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
-.phase-card { padding: var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-card); }
+/* 三阶段：左侧色带 + 右上序号，去掉大阴影，并列时不互相抢 */
+.phase-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); counter-reset: phase; }
+.phase-card {
+  position: relative;
+  padding: var(--space-5) var(--space-5) var(--space-5) calc(var(--space-5) + 6px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  counter-increment: phase;
+  overflow: hidden;
+}
+.phase-card::before {
+  content: '0' counter(phase);
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-5);
+  font-family: var(--font-serif);
+  font-size: 26px;
+  line-height: 1;
+  color: var(--color-border-strong);
+}
+.phase-card::after {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--blue);
+}
+.phase-card:nth-child(2)::after { background: var(--gold); }
+.phase-card:nth-child(3)::after { background: var(--color-primary); }
 .phase-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
-.phase-icon { font-size: 30px; }
-.phase-head h3 { margin: 0; color: var(--color-text-primary); font-size: 18px; }
-.phase-head p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: 13px; }
-.phase-card ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--color-text-regular); font-size: 14px; line-height: 1.6; }
+.phase-icon { font-size: 24px; line-height: 1; }
+.phase-head h3 { margin: 0; color: var(--color-text-primary); font-size: var(--text-md); }
+.phase-head p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
+.phase-card ul { margin: 0; padding-left: 17px; display: grid; gap: 7px; color: var(--color-text-regular); font-size: var(--text-sm); line-height: 1.65; }
 
-.generate-section, .my-plans { margin-top: var(--space-8); padding: var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
-.section-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: var(--space-4); }
-.section-header h2 { margin: 0; color: var(--color-text-primary); font-size: 20px; }
-.section-header p { margin: 5px 0 0; color: var(--color-text-secondary); font-size: 14px; }
+/* 区块不再套大卡片：用上分隔线 + 留白建立层次 */
+.generate-section, .my-plans {
+  margin-top: var(--space-10);
+  padding: var(--space-6) 0 0;
+  border: none;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  background: transparent;
+}
+.section-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: var(--space-5); }
+.section-header h2 { margin: 0; color: var(--color-text-primary); font-size: var(--text-lg); }
+.section-header p { margin: 5px 0 0; color: var(--color-text-secondary); font-size: var(--text-base); }
 .gen-form { max-width: 720px; }
 .gen-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 var(--space-4); }
 
 .preview-phase { margin-bottom: var(--space-4); }
-.preview-phase h4 { margin: 0 0 var(--space-2); color: var(--color-text-primary); font-size: 15px; }
+.preview-phase h4 { margin: 0 0 var(--space-2); color: var(--color-text-primary); font-size: var(--text-base); }
 .preview-tasks { display: grid; gap: 4px; }
-.task-text { font-size: 14px; color: var(--color-text-regular); }
-.preview-actions { display: flex; align-items: center; gap: 12px; margin-top: var(--space-3); }
+.task-text { font-size: var(--text-base); color: var(--color-text-regular); }
+.preview-actions { display: flex; align-items: center; gap: 12px; margin-top: var(--space-4); }
 .title-input { max-width: 320px; }
 
-.plan-item { border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-4); margin-bottom: var(--space-3); }
+/* 计划列表改为行式，靠发丝线分隔，不再每条都包一层卡 */
+.plan-item {
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  padding: var(--space-4) 0;
+  margin-bottom: 0;
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+.plan-item:last-child { border-bottom: none; }
 .plan-item-head { display: flex; align-items: center; gap: var(--space-4); }
-.plan-item-head h4 { margin: 0; color: var(--color-text-primary); font-size: 16px; }
-.plan-item-head p { margin: 4px 0 0; color: var(--color-text-secondary); font-size: 13px; }
+.plan-item-head h4 { margin: 0; color: var(--color-text-primary); font-size: var(--text-base); }
+.plan-item-head p { margin: 4px 0 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
 .progress-wrap { flex: 1; min-width: 160px; }
 .plan-tasks { margin-top: var(--space-4); border-top: 1px dashed var(--color-border); padding-top: var(--space-3); }
 .plan-item-foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-2); }
-.updated-at { color: var(--color-text-muted); font-size: 12px; }
+.updated-at { color: var(--color-text-muted); font-size: var(--text-xs); }
 .list-loading { padding: var(--space-4); }
 
 @media (max-width: 900px) {

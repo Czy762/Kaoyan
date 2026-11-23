@@ -54,7 +54,7 @@ const importanceType = (level) => {
 }
 
 // 图谱配色：沿用金榜书卷主题（中国红/墨蓝/黛绿/鎏金），按章节类别循环取色
-const GRAPH_PALETTE = ['#C23B2E', '#5B8FB9', '#3E8E5A', '#D4A24C', '#A85B3A']
+const GRAPH_PALETTE = ['#9C3A31', '#3F5B72', '#4A6B52', '#B08D57', '#8A6A38']
 
 const graphOption = computed(() => {
   const points = props.data?.points || []
@@ -76,7 +76,7 @@ const graphOption = computed(() => {
       symbolSize: p.importance?.includes('高') ? 44 : (p.importance?.includes('中') ? 32 : 24),
       category: cat,
       itemStyle: { color: GRAPH_PALETTE[catIndex(cat) % GRAPH_PALETTE.length] },
-      label: { show: true, fontSize: 12, color: '#3B2F28' }
+      label: { show: true, fontSize: 12, color: 'var(--color-text-primary)' }
     }
   })
   const edges = []
@@ -91,13 +91,13 @@ const graphOption = computed(() => {
     tooltip: {
       confine: true,
       backgroundColor: 'rgba(255,255,255,0.96)',
-      borderColor: '#F0E1D8',
-      textStyle: { color: '#3B2F28', fontSize: 12 },
+      borderColor: '#EAE2D6',
+      textStyle: { color: 'var(--color-text-primary)', fontSize: 12 },
       // hover 显示考点名 + 一句话核心（explain 字段），比默认 tooltip 更有信息量
       formatter: (p) => {
         const d = p.data || {}
-        const tip = d.explain ? `<br><span style="color:#93816F;">${d.explain}</span>` : ''
-        return `<b style="color:#C23B2E;">${d.name || ''}</b>${tip}`
+        const tip = d.explain ? `<br><span style="color:var(--color-text-secondary);">${d.explain}</span>` : ''
+        return `<b style="color:var(--color-primary);">${d.name || ''}</b>${tip}`
       }
     },
     legend: {
@@ -125,7 +125,7 @@ const graphOption = computed(() => {
       data: nodes,
       links: edges,
       categories,
-      emphasis: { focus: 'adjacency', lineStyle: { width: 2.5, color: '#C23B2E' } },
+      emphasis: { focus: 'adjacency', lineStyle: { width: 2.5, color: '#9C3A31' } },
       lineStyle: { color: '#c8b8a8', width: 1.4, curveness: 0.1, opacity: 0.85 }
     }]
   }
@@ -184,7 +184,7 @@ onBeforeUnmount(() => { chart?.dispose(); chart = null })
   justify-content: center;
   gap: 6px;
   background: rgba(253, 248, 244, 0.8);
-  color: var(--color-text-secondary, #93816F);
+  color: var(--color-text-secondary, var(--color-text-secondary));
   font-size: 13px;
   border-radius: 8px;
 }

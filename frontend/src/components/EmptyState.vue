@@ -18,11 +18,13 @@
         <line x1="78" y1="44" x2="92" y2="44" stroke="var(--color-primary-200)" stroke-width="2" stroke-linecap="round"/>
         <line x1="78" y1="52" x2="92" y2="52" stroke="var(--color-border)" stroke-width="2" stroke-linecap="round"/>
         <line x1="78" y1="60" x2="90" y2="60" stroke="var(--color-border)" stroke-width="2" stroke-linecap="round"/>
-        <!-- 印章 -->
+        <!-- 印章：按科目换色换字 -->
         <g>
-          <rect x="76" y="16" width="24" height="24" rx="3" fill="var(--color-primary)"/>
-          <text x="88" y="33" text-anchor="middle" fill="#fff" font-size="14" font-family="Songti SC, SimSun, serif">空</text>
+          <rect x="76" y="16" width="24" height="24" rx="3" :fill="theme.color"/>
+          <text x="88" y="33" text-anchor="middle" fill="#fff" font-size="14" font-family="Songti SC, SimSun, serif">{{ theme.glyph }}</text>
         </g>
+        <!-- 科目小装饰 -->
+        <text v-if="theme.deco" x="20" y="22" :fill="theme.color" font-size="13" font-family="Georgia, 'Times New Roman', serif" opacity="0.85">{{ theme.deco }}</text>
         <!-- 飘带 -->
         <path d="M14 78c6 4 12 4 18 0" stroke="var(--color-accent)" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>
       </svg>
@@ -36,11 +38,24 @@
 </template>
 
 <script setup>
-defineProps({
+import { computed } from 'vue'
+
+const props = defineProps({
   title: { type: String, default: '暂无内容' },
   sub: { type: String, default: '' },
-  compact: { type: Boolean, default: false }
+  compact: { type: Boolean, default: false },
+  // 科目主题：politics / english / math / major，默认书卷红
+  subject: { type: String, default: '' }
 })
+
+const THEMES = {
+  politics: { color: 'var(--red)', glyph: '政', deco: '★' },
+  english:  { color: 'var(--blue)', glyph: '英', deco: 'ABC' },
+  math:     { color: 'var(--green)', glyph: '数', deco: 'π' },
+  major:    { color: 'var(--gold)', glyph: '专', deco: '</>' }
+}
+
+const theme = computed(() => THEMES[props.subject] || { color: 'var(--color-primary)', glyph: '空', deco: '' })
 </script>
 
 <style scoped lang="scss">

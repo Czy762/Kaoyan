@@ -4,19 +4,42 @@
     <div class="bg-blob blob-2" aria-hidden="true"></div>
     <div class="bg-blob blob-3" aria-hidden="true"></div>
     <div class="seal" aria-hidden="true">一战成硕<br />金榜题名</div>
-    <div class="login-card">
-      <div class="card-brand">
-        <div class="brand-icon"><el-icon :size="48"><Reading /></el-icon></div>
-        <div class="brand-text">
-          <div class="brand-title">考研智学助手</div>
-          <div class="brand-sub">基于 RAG 的考研学习助手</div>
+
+    <div class="login-wrap">
+      <!-- 左栏：品牌叙事 -->
+      <div class="login-left">
+        <div class="ll-brand">
+          <span class="ll-mark" aria-hidden="true">研</span>
+          <span class="ll-name">考研智学助手</span>
         </div>
+        <h1 class="ll-title">考研上岸，<br />从<em>一次好提问</em>开始</h1>
+        <p class="ll-lead">把你的讲义、真题、笔记喂给助手，它只基于你的资料回答，并告诉你答案在第几页。</p>
+
+        <ul class="ll-points">
+          <li>
+            <span class="lp-ic"><el-icon><Document /></el-icon></span>
+            <div><b>证据可溯源</b><span>每条结论都能翻回《资料名》第 N 页核对</span></div>
+          </li>
+          <li>
+            <span class="lp-ic"><el-icon><Camera /></el-icon></span>
+            <div><b>拍题就讲</b><span>上传题目图片，直接识别题干并拆解题思路</span></div>
+          </li>
+          <li>
+            <span class="lp-ic"><el-icon><Aim /></el-icon></span>
+            <div><b>记得你的目标</b><span>目标院校、专业与薄弱科目会带进每次回答</span></div>
+          </li>
+        </ul>
+
+        <p class="ll-foot">RAG · 检索增强生成&emsp;|&emsp;多智能体编排</p>
       </div>
+
+      <!-- 右栏：表单 -->
+      <div class="login-card">
       <div class="card-title-row">
         <h1 class="card-title">欢迎回来</h1>
         <p class="card-desc">登录你的账户，开启高效备考之旅</p>
       </div>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="80px" class="login-form">
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="login-form">
         <el-form-item label="账号" prop="username">
           <el-input v-model="form.username" placeholder="请输入账号" size="large" clearable>
             <template #prefix><el-icon><User /></el-icon></template>
@@ -39,6 +62,7 @@
         <span>没有账号？</span>
         <a class="register-link" @click="showRegister = true">立即注册</a>
       </div>
+    </div>
     </div>
 
     <!-- 注册对话框 -->
@@ -68,7 +92,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/pinia/userStore'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Loading, Reading } from '@element-plus/icons-vue'
+import { User, Lock, Loading, Document, Camera, Aim } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -224,8 +248,15 @@ async function handleRegister() {
   box-shadow: none;
 }
 
+@media (max-width: 900px) {
+  .login-wrap { grid-template-columns: 1fr; max-width: 400px; gap: 0; }
+  .login-left { display: none; }
+}
+
 @media (max-width: 640px) {
   .seal { display: none; }
+  .login-page { padding: 16px; }
+  .login-card { padding: 26px 22px 24px; }
 }
 
 @keyframes float {
@@ -234,44 +265,126 @@ async function handleRegister() {
   66% { transform: translate(-20px, 20px) scale(0.9); }
 }
 
-.login-card {
-  width: 420px;
-  padding: 40px;
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 24px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  backdrop-filter: blur(10px);
+.login-wrap {
   position: relative;
   z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 56px;
+  align-items: center;
+  width: 100%;
+  max-width: 1020px;
 }
 
-.card-brand {
-  text-align: center;
-  margin-bottom: 24px;
+/* 左栏：品牌叙事 */
+.login-left {
+  padding: 8px 0 8px 6px;
 
-  .brand-icon {
-    font-size: 48px;
-    margin-bottom: 12px;
-    color: var(--color-primary);
+  .ll-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
 
-  .brand-text {
-    .brand-title {
-      font-family: var(--font-serif);
-      font-size: 26px;
-      font-weight: var(--weight-normal);
-      font-synthesis-weight: none;
-      letter-spacing: 0.06em;
-      color: var(--ink-1);
-      margin-bottom: 4px;
+  .ll-mark {
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-xs);
+    background: var(--color-primary);
+    color: var(--color-text-inverse);
+    font-family: var(--font-serif);
+    font-size: 20px;
+  }
+
+  .ll-name {
+    font-size: 15px;
+    font-weight: var(--weight-semibold);
+    color: var(--ink-1);
+    letter-spacing: 0.02em;
+  }
+
+  .ll-title {
+    margin: 24px 0 16px;
+    font-family: var(--font-serif);
+    font-size: 34px;
+    font-weight: var(--weight-normal);
+    font-synthesis-weight: none;
+    line-height: 1.45;
+    letter-spacing: 0.02em;
+    color: var(--ink-1);
+
+    em {
+      font-style: normal;
+      color: var(--red);
+    }
+  }
+
+  .ll-lead {
+    margin: 0 0 28px;
+    max-width: 38ch;
+    font-size: 14.5px;
+    line-height: 1.8;
+    color: var(--color-text-secondary);
+  }
+
+  .ll-points {
+    list-style: none;
+    margin: 0 0 30px;
+    padding: 0;
+    display: grid;
+    gap: 16px;
+
+    li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
     }
 
-    .brand-sub {
+    .lp-ic {
+      flex: 0 0 auto;
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--line);
+      background: var(--color-surface);
+      color: var(--red-deep);
+      font-size: 16px;
+    }
+
+    b {
+      display: block;
       font-size: 14px;
+      font-weight: var(--weight-semibold);
+      color: var(--ink-1);
+      margin-bottom: 3px;
+    }
+
+    span:not(.lp-ic) {
+      font-size: 12.5px;
       color: var(--color-text-secondary);
+      line-height: 1.6;
     }
   }
+
+  .ll-foot {
+    margin: 0;
+    font-size: 11.5px;
+    letter-spacing: 0.1em;
+    color: var(--color-text-muted);
+  }
+}
+
+/* 右栏：表单卡片 */
+.login-card {
+  padding: 34px 34px 30px;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 40px rgba(33, 28, 23, 0.08);
 }
 
 .card-title-row {
@@ -305,22 +418,23 @@ async function handleRegister() {
 .submit-btn {
   width: 100%;
   height: 48px;
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-700));
-  color: #fff;
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
   border: none;
-  border-radius: 12px;
-  font-size: 16px;
-  font-weight: 600;
+  border-radius: var(--radius-sm);
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.4em;
+  text-indent: 0.4em;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: background-color var(--motion-fast) var(--ease-standard);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
 
   &:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(156, 58, 49, 0.3);
+    background: var(--color-primary-700);
   }
 
   &:disabled {

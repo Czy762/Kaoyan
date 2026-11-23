@@ -16,61 +16,35 @@
         </div>
       </div>
 
-      <div class="today-plan" aria-labelledby="phase-title">
-        <div class="panel-heading">
-          <div>
-            <span>备考进度</span>
-            <h2 id="phase-title">{{ latestPlan ? latestPlan.title : '基础 → 强化 → 冲刺' }}</h2>
+      <div class="countdown-card" aria-labelledby="countdown-title">
+        <p class="cd-label" id="countdown-title">距全国硕士研究生招生考试</p>
+        <div class="cd-ring">
+          <svg viewBox="0 0 152 152" aria-hidden="true">
+            <circle class="ring-bg" cx="76" cy="76" r="66" fill="none" stroke-width="8" />
+            <circle
+              class="ring-fg"
+              cx="76" cy="76" r="66" fill="none" stroke-width="8"
+              stroke-linecap="round"
+              :stroke-dasharray="ringDash"
+              :transform="'rotate(-90 76 76)'"
+            />
+          </svg>
+          <div class="cd-center">
+            <strong>{{ countdown.days }}</strong>
+            <span>天</span>
           </div>
-          <el-icon aria-hidden="true"><Calendar /></el-icon>
         </div>
-
-        <template v-if="latestPlan">
-          <div class="plan-progress">
-            <div class="progress-label">
-              <span>整体进度</span>
-              <strong>{{ latestPlan.progress }}%</strong>
-            </div>
-            <el-progress :percentage="latestPlan.progress || 0" :stroke-width="10" :show-text="false" />
-            <p class="plan-sub">每日 {{ latestPlan.daily_hours }} 小时 · {{ (latestPlan.subjects || []).join(' / ') }}</p>
-          </div>
-          <ol class="phase-list">
-            <li v-for="stat in phaseStats" :key="stat.phase">
-              <span class="step-icon" :class="{ done: stat.done === stat.total && stat.total > 0 }">
-                <el-icon><Notebook /></el-icon>
-              </span>
-              <div>
-                <strong>{{ stat.phase }}阶段</strong>
-                <p>已完成 {{ stat.done }} / {{ stat.total }} 项任务</p>
-              </div>
-            </li>
-          </ol>
-          <div class="plan-meta">
-            <span>待复习错题 <b>{{ reviewCount }}</b> 道</span>
-            <el-button size="small" type="primary" plain @click="router.push('/front/study-plan')">查看计划</el-button>
-          </div>
-        </template>
-
-        <template v-else>
-          <ol>
-            <li>
-              <span class="step-icon"><el-icon><Notebook /></el-icon></span>
-              <div><strong>基础阶段</strong><p>通读教材、搭建知识框架、整理公式与概念。</p></div>
-            </li>
-            <li>
-              <span class="step-icon"><el-icon><EditPen /></el-icon></span>
-              <div><strong>强化阶段</strong><p>专项刷题、吃透真题、建立错题本。</p></div>
-            </li>
-            <li>
-              <span class="step-icon"><el-icon><Timer /></el-icon></span>
-              <div><strong>冲刺阶段</strong><p>限时套卷模拟、背诵高频考点、复盘错题。</p></div>
-            </li>
-          </ol>
-          <div class="plan-meta">
-            <span>还没有学习计划</span>
-            <el-button size="small" type="primary" plain @click="router.push('/front/study-plan')">去制定计划</el-button>
-          </div>
-        </template>
+        <p class="cd-target">{{ countdown.targetLabel }}</p>
+        <div class="cd-foot">
+          <template v-if="latestPlan">
+            <span class="cd-plan">{{ latestPlan.title }} · 进度 {{ latestPlan.progress || 0 }}%</span>
+            <el-button size="small" plain type="primary" @click="router.push('/front/study-plan')">查看计划</el-button>
+          </template>
+          <template v-else>
+            <span class="cd-plan">还没有学习计划</span>
+            <el-button size="small" plain type="primary" @click="router.push('/front/study-plan')">去制定计划</el-button>
+          </template>
+        </div>
       </div>
     </section>
 
@@ -182,6 +156,12 @@ const countdown = computed(() => {
   if (target < now) target = new Date(now.getFullYear() + 1, 11, 26)
   const days = Math.max(0, Math.ceil((target - now) / 86400000))
   return { days, targetLabel: `目标日 ${target.getFullYear()}-12-26` }
+})
+
+// 圆环：2π×r ≈ 414.7，展示一年备考周期内已流逝比例
+const ringDash = computed(() => {
+  const ratio = Math.min(1, Math.max(0.02, 1 - countdown.value.days / 365))
+  return `${(ratio * 414.7).toFixed(1)} 414.7`
 })
 
 const phaseStats = computed(() => {
@@ -315,46 +295,81 @@ const features = [
   margin-top: var(--space-6);
 }
 
-.today-plan {
-  padding: var(--space-5);
+.countdown-card {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--space-6) var(--space-5);
   border-radius: var(--radius-md);
   background: var(--color-surface-soft);
   border: 1px solid var(--color-border);
 }
 
-.panel-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-border);
+.cd-label {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  color: var(--color-text-secondary);
 }
 
-.panel-heading span { color: var(--color-text-secondary); font-size: 13px; }
-.panel-heading h2 { margin: 3px 0 0; color: var(--color-text-primary); font-size: 18px; }
+.cd-ring {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  margin: 18px 0 10px;
 
-.plan-progress { padding: var(--space-4) 0 var(--space-2); }
-.progress-label { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; color: var(--color-text-secondary); font-size: 13px; }
-.progress-label strong { color: var(--color-primary-700); font-size: 20px; }
-.plan-sub { margin: 8px 0 0; color: var(--color-text-muted); font-size: 12px; }
+  svg { width: 100%; height: 100%; display: block; }
 
-.phase-list { margin: var(--space-2) 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
-.phase-list li { display: flex; align-items: center; gap: var(--space-3); }
-.phase-list .step-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--color-primary-50); color: var(--color-primary-700); font-size: 17px; }
-.phase-list .step-icon.done { background: var(--color-success-soft); color: var(--color-success); }
-.phase-list strong { color: var(--color-text-primary); font-size: 14px; }
-.phase-list p { margin: 2px 0 0; color: var(--color-text-secondary); font-size: 12px; }
+  .ring-bg { stroke: var(--color-primary-100); }
+  .ring-fg { stroke: var(--color-primary); transition: stroke-dasharray 0.6s var(--ease-standard); }
+}
 
-.plan-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px dashed var(--color-border); color: var(--color-text-secondary); font-size: 13px; }
-.plan-meta b { color: var(--color-primary-700); font-size: 16px; }
-.panel-heading > .el-icon { width: 44px; height: 44px; border-radius: var(--radius-sm); background: var(--color-primary-100); color: var(--color-primary-700); font-size: 22px; }
+.cd-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 
-.today-plan ol { display: grid; gap: var(--space-4); margin: var(--space-4) 0 0; list-style: none; }
-.today-plan li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--space-3); }
-.step-icon { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--color-primary-200); border-radius: var(--radius-sm); color: var(--color-primary-700); background: var(--color-surface); }
-.today-plan strong { color: var(--color-text-primary); }
-.today-plan p { margin: 3px 0 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.55; }
+  strong {
+    font-family: var(--font-serif);
+    font-size: 44px;
+    font-weight: var(--weight-normal);
+    color: var(--ink-1);
+    font-variant-numeric: tabular-nums;
+  }
+
+  span { margin-top: 6px; font-size: 12px; letter-spacing: 0.4em; text-indent: 0.4em; color: var(--color-text-secondary); }
+}
+
+.cd-target {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--color-border);
+  width: 100%;
+  justify-content: space-between;
+
+  .cd-plan {
+    font-size: 13px;
+    color: var(--color-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 
 .planning-section, .recent-section { margin-top: var(--space-8); }
 

@@ -607,8 +607,14 @@ onBeforeUnmount(() => chatStore.cancelStream())
   box-shadow: none;
 }
 .message-avatar.assistant {
-  background: var(--color-primary);
-  border-radius: var(--radius-sm);
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  margin-top: 4px;
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+  color: var(--red);
+  border-radius: var(--radius-xs);
 }
 .message-avatar.user {
   background: var(--color-accent);
@@ -620,6 +626,7 @@ onBeforeUnmount(() => chatStore.cancelStream())
   font-size: 17px;
   letter-spacing: 1px;
 }
+.ai-seal { font-size: 13px; }
 .message-bubble {
   position: relative;
   max-width: min(78%, 720px);
@@ -630,6 +637,18 @@ onBeforeUnmount(() => chatStore.cancelStream())
   color: var(--color-text-primary);
   box-shadow: none;
   animation: msg-in 0.28s var(--ease-standard);
+}
+/* AI 回答：文档式排版，去气泡，直接排在纸面上 */
+.message-row.assistant .message-bubble {
+  background: transparent;
+  border: none;
+  padding: 2px 0 0;
+  max-width: min(100%, 780px);
+}
+.message-row.assistant .message-bubble.warning {
+  background: var(--color-warning-soft);
+  border: 1px solid var(--gold);
+  padding: 13px 17px;
 }
 .message-row.assistant .message-bubble::before { display: none; }
 .message-row.user .message-bubble {
@@ -643,7 +662,7 @@ onBeforeUnmount(() => chatStore.cancelStream())
 .message-bubble p strong { color: var(--color-primary-700); }
 .message-row.user .message-bubble p strong { color: var(--red-deep); }
 .message-bubble p code {
-  background: #F7EDE6;
+  background: var(--color-surface-muted);
   border-radius: 4px;
   padding: 1px 6px;
   font-size: 13px;
@@ -732,8 +751,8 @@ onBeforeUnmount(() => chatStore.cancelStream())
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 3px 10px 3px 4px;
+  min-height: 26px;
+  padding: 2px 9px 2px 3px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
   background: var(--color-surface);
@@ -749,7 +768,7 @@ onBeforeUnmount(() => chatStore.cancelStream())
 .citation-chip:hover {
   border-color: var(--color-primary-200);
   background: var(--color-primary-50);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
 }
 .citation-chip.active {
   border-color: var(--color-primary);
@@ -757,8 +776,8 @@ onBeforeUnmount(() => chatStore.cancelStream())
 }
 .chip-rank {
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   display: grid;
   place-items: center;
   border-radius: 50%;

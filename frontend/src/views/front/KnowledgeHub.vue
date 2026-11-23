@@ -50,8 +50,21 @@
       </el-input>
     </div>
 
+    <!-- 首次加载：骨架屏（刷新时仍走 v-loading 遮罩） -->
+    <div v-if="loading && !guides.length" class="guide-grid" aria-busy="true" aria-label="资料加载中">
+      <div v-for="i in 9" :key="'sk' + i" class="guide-card skel-card">
+        <span class="skel-band"></span>
+        <div class="skel-body">
+          <span class="skel-line" style="width: 62%"></span>
+          <span class="skel-line" style="width: 92%"></span>
+          <span class="skel-line" style="width: 84%"></span>
+          <span class="skel-line" style="width: 38%"></span>
+        </div>
+      </div>
+    </div>
+
     <!-- 指南卡片网格 -->
-    <div class="guide-grid" v-loading="loading">
+    <div v-else class="guide-grid" v-loading="loading">
       <div
         v-for="guide in filteredGuides"
         :key="guide.document_id"
@@ -86,7 +99,7 @@
     </div>
 
     <!-- 空状态 -->
-    <EmptyState v-if="!loading && filteredGuides.length === 0" title="知识库暂无资料" sub="上传讲义、真题或笔记（PDF / Word / TXT / MD），助手就能基于你的资料答疑">
+    <EmptyState v-if="!loading && filteredGuides.length === 0" :subject="emptySubject" title="知识库暂无资料" sub="上传讲义、真题或笔记（PDF / Word / TXT / MD），助手就能基于你的资料答疑">
       <el-button v-if="isAdmin" type="primary" plain @click="router.push('/admin/knowledge-hub')">去上传资料</el-button>
       <el-button v-else type="primary" plain @click="router.push('/front/chat')">去问答大厅提问</el-button>
     </EmptyState>
@@ -180,6 +193,12 @@ const pdfIframeSrc = computed(() => {
 })
 
 // 与 admin 上传端一致的分类选项
+// 空状态插画主题：当前只筛了一科时用该科配色
+const SUBJECT_KEY = { 政治: 'politics', 英语: 'english', 数学: 'math', 专业课: 'major' }
+const emptySubject = computed(() =>
+  selectedCategories.value.length === 1 ? (SUBJECT_KEY[selectedCategories.value[0]] || '') : ''
+)
+
 const categoryOptions = [
   { label: '政治', value: '政治' },
   { label: '英语', value: '英语' },
@@ -533,6 +552,20 @@ onUnmounted(() => {
   gap: 20px;
   min-height: 200px;
 }
+
+/* 骨架卡 */
+.skel-card { pointer-events: none; }
+.skel-band { display: block; height: 4px; background: var(--color-surface-muted); }
+.skel-body { padding: 18px 18px 16px; display: grid; gap: 12px; }
+.skel-line {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-surface-soft) 45%, var(--color-surface-muted) 65%);
+  background-size: 200% 100%;
+  animation: skel-wave 1.4s ease-in-out infinite;
+}
+@keyframes skel-wave { from { background-position: 120% 0; } to { background-position: -80% 0; } }
 
 .guide-card {
   background: var(--color-surface);

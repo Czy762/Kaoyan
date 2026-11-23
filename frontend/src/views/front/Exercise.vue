@@ -57,8 +57,15 @@
           </el-button>
         </div>
 
-        <div v-loading="loading" class="list-wrap">
-          <EmptyState v-if="!loading && filteredItems.length === 0" title="题目本还是空的" sub="上传或录入几道题目，答错的会自动进这里复习">
+        <div v-if="loading && !items.length" class="list-wrap" aria-busy="true" aria-label="题目加载中">
+          <div v-for="i in 4" :key="'sk' + i" class="skel-row">
+            <span class="skel-line" style="width: 18%"></span>
+            <span class="skel-line" style="width: 76%"></span>
+            <span class="skel-line" style="width: 46%"></span>
+          </div>
+        </div>
+        <div v-else v-loading="loading" class="list-wrap">
+          <EmptyState v-if="!loading && filteredItems.length === 0" :subject="emptySubject" title="题目本还是空的" sub="上传或录入几道题目，答错的会自动进这里复习">
             <el-button type="primary" plain @click="tab = 'upload'">去录入第一道题</el-button>
           </EmptyState>
           <article v-for="item in filteredItems" :key="item.id" class="item-card" :class="item.status">
@@ -394,6 +401,10 @@ const loading = ref(false)
 const statFilter = ref('')
 const statusFilter = ref('')
 const subjectFilter = ref('')
+
+// 空状态插画主题：按当前科目筛选上色
+const SUBJECT_KEY = { 政治: 'politics', 英语: 'english', 数学: 'math', 专业课: 'major' }
+const emptySubject = computed(() => (SUBJECT_KEY[subjectFilter.value] || ''))
 const sourceFilter = ref('')
 const searchKeyword = ref('')
 
@@ -822,6 +833,26 @@ onMounted(reloadList)
 .filter-select { width: 130px; }
 .search-input { width: 220px; flex: 1; min-width: 160px; }
 .list-wrap { min-height: 120px; }
+
+/* 骨架行 */
+.skel-row {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-3);
+  pointer-events: none;
+}
+.skel-line {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(90deg, var(--color-surface-muted) 25%, var(--color-surface-soft) 45%, var(--color-surface-muted) 65%);
+  background-size: 200% 100%;
+  animation: skel-wave 1.4s ease-in-out infinite;
+}
+@keyframes skel-wave { from { background-position: 120% 0; } to { background-position: -80% 0; } }
 /* 题目列表：行式排列，靠发丝线分隔，避免每道题都包一层厚卡 */
 .item-card {
   padding: var(--space-5) var(--space-4) var(--space-5) calc(var(--space-4) + 10px);

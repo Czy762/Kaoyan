@@ -102,14 +102,27 @@
           </el-button>
         </div>
         <div v-if="expanded === plan.id" class="plan-tasks">
-          <div v-for="phase in phases" :key="phase.name" class="preview-phase">
-            <h4>{{ phase.name }}阶段</h4>
-            <el-checkbox-group :model-value="plan.tasks.filter(t => t.phase === phase.name && t.done).map(t => t.key)" @change="keys => toggleTasks(plan, phase.name, keys)">
-              <el-checkbox v-for="task in plan.tasks.filter(t => t.phase === phase.name)" :key="task.key" :value="task.key">
-                <span class="task-text"><b>{{ task.subject }}</b> · {{ task.task }}</span>
-              </el-checkbox>
-            </el-checkbox-group>
-          </div>
+          <ol class="phase-timeline">
+            <li
+              v-for="phase in phases"
+              :key="phase.name"
+              class="tl-phase"
+              :class="{ on: isPhaseActive(plan, phase.name), done: isPhaseDone(plan, phase.name) }"
+            >
+              <span class="tl-dot" aria-hidden="true">{{ phase.name.slice(0, 1) }}</span>
+              <div class="tl-body">
+                <div class="tl-head">
+                  <h4>{{ phase.name }}阶段</h4>
+                  <span class="tl-count">{{ phaseStat(plan, phase.name).done }} / {{ phaseStat(plan, phase.name).total }} 项</span>
+                </div>
+                <el-checkbox-group :model-value="plan.tasks.filter(t => t.phase === phase.name && t.done).map(t => t.key)" @change="keys => toggleTasks(plan, phase.name, keys)">
+                  <el-checkbox v-for="task in plan.tasks.filter(t => t.phase === phase.name)" :key="task.key" :value="task.key">
+                    <span class="task-text"><b>{{ task.subject }}</b> · {{ task.task }}</span>
+                  </el-checkbox>
+                </el-checkbox-group>
+              </div>
+            </li>
+          </ol>
         </div>
         <div class="plan-item-foot">
           <el-button size="small" text type="primary" @click="expanded = expanded === plan.id ? '' : plan.id">
@@ -209,6 +222,25 @@ async function loadPlans() {
   }
 }
 
+// 阶段任务统计
+function phaseStat(plan, phase) {
+  const list = (plan.tasks || []).filter(t => t.phase === phase)
+  return { total: list.length, done: list.filter(t => t.done).length }
+}
+// 当前阶段：有任务、未全部完成、且前序阶段都已完成
+function isPhaseActive(plan, phase) {
+  const idx = phases.findIndex(p => p.name === phase)
+  for (let i = 0; i < idx; i++) {
+    const st = phaseStat(plan, phases[i].name)
+    if (st.total > 0 && st.done < st.total) return false
+  }
+  const st = phaseStat(plan, phase)
+  return st.total > 0 && st.done < st.total
+}
+function isPhaseDone(plan, phase) {
+  const st = phaseStat(plan, phase)
+  return st.total > 0 && st.done === st.total
+}
 async function toggleTasks(plan, phase, keys) {
   const next = plan.tasks.map(task => ({
     ...task,
@@ -326,7 +358,61 @@ onMounted(loadPlans)
 .plan-item-head h4 { margin: 0; color: var(--color-text-primary); font-size: var(--text-base); }
 .plan-item-head p { margin: 4px 0 0; color: var(--color-text-secondary); font-size: var(--text-xs); }
 .progress-wrap { flex: 1; min-width: 160px; }
-.plan-tasks { margin-top: var(--space-4); border-top: 1px dashed var(--color-border); padding-top: var(--space-3); }
+.plan-tasks { margin-top: var(--space-4); border-top: 1px dashed var(--color-border); padding-top: var(--space-4); }
+
+/* 阶段任务：纵向时间轴 */
+.phase-timeline {
+  margin: 0;
+  padding: 0 0 0 4px;
+  list-style: none;
+  position: relative;
+}
+.phase-timeline::before {
+  content: '';
+  position: absolute;
+  left: 17px;
+  top: 14px;
+  bottom: 16px;
+  width: 1px;
+  background: var(--color-border);
+}
+.tl-phase { position: relative; display: flex; gap: 14px; }
+.tl-phase + .tl-phase { margin-top: var(--space-4); }
+.tl-dot {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-family: var(--font-serif);
+  font-size: 12px;
+  position: relative;
+  z-index: 1;
+}
+.tl-phase.on .tl-dot {
+  border-color: var(--color-primary);
+  color: var(--red-deep);
+  background: var(--red-soft);
+}
+.tl-phase.done .tl-dot {
+  border-color: var(--green);
+  color: var(--green-deep);
+  background: var(--green-soft);
+}
+.tl-body { flex: 1; min-width: 0; padding-top: 3px; }
+.tl-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: var(--space-2);
+}
+.tl-head h4 { margin: 0; color: var(--color-text-primary); font-size: var(--text-base); font-weight: var(--weight-semibold); }
+.tl-phase.on .tl-head h4 { color: var(--color-primary-700); }
+.tl-count { font-size: var(--text-xs); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
 .plan-item-foot { display: flex; align-items: center; justify-content: space-between; margin-top: var(--space-2); }
 .updated-at { color: var(--color-text-muted); font-size: var(--text-xs); }
 .list-loading { padding: var(--space-4); }

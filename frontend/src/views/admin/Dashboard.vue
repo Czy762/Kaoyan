@@ -131,7 +131,13 @@ const statCards = computed(() => [
 const TOPIC_COLORS = ['#9C3A31', '#B08D57', '#3F5B72', '#4A6B52', '#7C7264', '#8A6A38', '#C97A6E']
 
 function makeBar(el, data) {
-  if (!el || !data.length) return
+  if (!el) return
+  if (!data.length) {
+    const chart = echarts.init(el)
+    chart.setOption(emptyOption('暂无数据'))
+    charts.push(chart)
+    return
+  }
   const chart = echarts.init(el)
   chart.setOption({
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
@@ -155,19 +161,35 @@ function makeBar(el, data) {
       barWidth: '42%',
       data: data.map(d => d.value),
       itemStyle: {
-        borderRadius: [6, 6, 0, 0],
-        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: '#9C3A31' },
-          { offset: 1, color: '#C97A6E' }
-        ])
-      }
+        borderRadius: [4, 4, 0, 0],
+        color: '#9C3A31'
+      },
+      emphasis: { itemStyle: { color: '#7E2E27' } }
     }]
   })
   charts.push(chart)
 }
 
+function emptyOption(text) {
+  return {
+    graphic: {
+      type: 'text',
+      left: 'center',
+      top: 'middle',
+      style: { text, fill: '#A79B8B', fontSize: 13, fontFamily: 'PingFang SC, Microsoft YaHei, sans-serif' }
+    }
+  }
+}
+
 function makeTrendLine(el, data) {
-  if (!el || !data.length) return
+  if (!el) return
+  const total = data.reduce((sum, d) => sum + (d.value || 0), 0)
+  if (!data.length || total === 0) {
+    const chart = echarts.init(el)
+    chart.setOption(emptyOption('暂无提问记录'))
+    charts.push(chart)
+    return
+  }
   const chart = echarts.init(el)
   chart.setOption({
     tooltip: { trigger: 'axis' },

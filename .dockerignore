@@ -36,3 +36,11 @@ deploy*
 start*
 manage*.bat
 管理脚本.bat
+
+# 本地验证与预览产物（不参与镜像构建）
+.preview
+design-preview
+frontend/dist-verify
+frontend/vite.verify.config.js
+.workbuddy
+*.tmp

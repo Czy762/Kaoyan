@@ -72,7 +72,7 @@
             <el-tag size="small" :type="getCategoryType(guide.category)" effect="plain">
               {{ guide.category || 'general' }}
             </el-tag>
-            <el-tag v-if="guide.sub_category" size="small" type="info" effect="plain">{{ guide.sub_category }}</el-tag>
+            <el-tag v-if="guide.sub_category && guide.sub_category !== guide.category" size="small" type="info" effect="plain">{{ guide.sub_category }}</el-tag>
             <template v-if="guide.page_count && guide.page_count > 0">
               <el-icon :size="12"><Document /></el-icon>
               <span>{{ guide.page_count }} 页</span>
@@ -464,13 +464,17 @@ onUnmounted(() => {
 
 .toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin-bottom: 24px;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+
+  .category-bar { flex: 1 1 auto; min-width: 0; }
 
   .search-input {
-    width: 100%;
-    max-width: 420px;
+    width: 260px;
+    flex: 0 0 260px;
+    margin-left: auto;
   }
 
   .category-bar {
@@ -547,23 +551,11 @@ onUnmounted(() => {
   }
 
   .guide-cover {
-    height: 64px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    height: 4px;
+    flex: 0 0 4px;
     position: relative;
 
-    .cover-icon {
-      width: 38px;
-      height: 38px;
-      display: grid;
-      place-items: center;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.16);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
-      backdrop-filter: blur(1px);
-      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.18));
-    }
+    .cover-icon { display: none; }
   }
 
   .cover-general       { background: linear-gradient(135deg, var(--gold), var(--gold-deep)); }
@@ -573,7 +565,7 @@ onUnmounted(() => {
   .cover-major         { background: linear-gradient(135deg, #5E564B, #3A342C); }
 
   .guide-body {
-    padding: 16px 18px 18px;
+    padding: 18px 18px 16px;
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -693,7 +685,7 @@ onUnmounted(() => {
 @media (max-width: 768px) {
   .knowledge-page { padding: 16px 0; }
   .toolbar { flex-direction: column; align-items: stretch; }
-  .toolbar .search-input { max-width: none; }
+  .toolbar .search-input { width: 100%; flex: 0 0 auto; margin-left: 0; }
   .guide-grid { grid-template-columns: 1fr; }
 }
 </style>

@@ -7,7 +7,7 @@
         <el-button type="primary" @click="openUploadDialog">
           <el-icon><Upload /></el-icon> 上传文件
         </el-button>
-        <el-button type="primary" @click="openBatchUploadDialog">
+        <el-button plain @click="openBatchUploadDialog">
           <el-icon><Folder /></el-icon> 批量上传
         </el-button>
         <el-button @click="refreshData">
@@ -81,22 +81,22 @@
       </div>
       <el-table :data="documents" v-loading="loading" stripe @selection-change="onSelectionChange">
         <el-table-column type="selection" width="48" />
-        <el-table-column label="资料名称" min-width="180" show-overflow-tooltip>
+        <el-table-column label="资料名称" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ displayName(row) }}</template>
         </el-table-column>
-        <el-table-column label="文件类型" width="100" align="center">
+        <el-table-column label="文件类型" width="88" align="center">
           <template #default="{ row }">
             <el-tag size="small" :type="fileTypeTag(row.source_file)">{{ fileTypeLabel(row.source_file) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="category" label="分类" width="170">
+        <el-table-column prop="category" label="分类" width="130">
           <template #default="{ row }">
             <el-tag size="small" :type="categoryType(row.category)">{{ row.category }}</el-tag>
             <el-tag v-if="row.sub_category" size="small" type="info" style="margin-left: 4px;">{{ row.sub_category }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="page" label="页码" width="80" align="center" />
-        <el-table-column prop="content" label="内容预览" min-width="200" show-overflow-tooltip>
+        <el-table-column prop="page" label="页码" width="64" align="center" />
+        <el-table-column prop="content" label="内容预览" min-width="140" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="content-preview">{{ row.content?.slice(0, 60) }}...</span>
           </template>
@@ -108,8 +108,12 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="updated_at" label="更新时间" width="160" />
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="更新时间" width="152">
+          <template #default="{ row }">
+            <span class="cell-time">{{ formatTime(row.updated_at) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="214" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="previewDocument(row)">预览</el-button>
             <el-button link type="primary" @click="editDocument(row)">编辑</el-button>
@@ -440,6 +444,12 @@ const displayName = (doc) => {
   const fileStem = (doc.source_file || '').replace(/\.[^.]+$/, '')
   if (/^[0-9a-f]{8}$/i.test(name)) return fileStem || '未命名文档'
   return name || fileStem || '未命名文档'
+}
+// 更新时间：兼容 ISO 带毫秒（2026-11-02T09:27:56.914000）与普通字符串
+const formatTime = (v) => {
+  if (!v) return '—'
+  const str = String(v).replace('T', ' ')
+  return str.includes('.') ? str.slice(0, 16) : str.slice(0, 16)
 }
 const fileTypeTag = (sourceFile) => {
   if (!sourceFile) return 'info'

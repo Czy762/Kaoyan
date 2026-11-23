@@ -52,17 +52,27 @@ const router = createRouter({
 // 全局前置守卫
 router.beforeEach((to, from, next) => {
   const userStore = useUserStore()
-  
-  // 如果访问登录页且已登录，跳转到对应首页
-  if (to.path === '/login' && userStore.isLoggedIn) {
-    if (userStore.isAdmin) {
-      next('/admin/dashboard')
-    } else {
-      next('/front/home')
+
+  // 已登录访问登录页 → 回到对应首页
+  if (to.path === '/login') {
+    if (userStore.isLoggedIn) {
+      return next(userStore.isAdmin ? '/admin/dashboard' : '/front/home')
     }
-  } else {
-    next()
+    return next()
   }
+
+  // 页面刷新后 pinia 可能尚未恢复，兜底读 localStorage
+  const token = userStore.token || localStorage.getItem('token')
+  if (!token) {
+    return next({ path: '/login', query: { redirect: to.fullPath } })
+  }
+
+  // 非管理员不允许进入后台路由
+  if (to.path.startsWith('/admin') && !userStore.isAdmin) {
+    return next('/front/home')
+  }
+
+  next()
 })
 
 export default router

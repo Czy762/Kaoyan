@@ -775,7 +775,7 @@ onMounted(reloadList)
 </script>
 
 <style scoped lang="scss">
-.exercise-page { max-width: 1100px; margin: 0 auto; }
+.exercise-page { max-width: none; }
 .page-header { margin-bottom: var(--space-5); }
 .page-title-row { display: flex; align-items: center; gap: 14px; }
 .page-seal {

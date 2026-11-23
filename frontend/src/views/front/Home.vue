@@ -438,11 +438,11 @@ const features = [
 .feature-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
 .feature-card {
   position: relative;
-  min-height: 176px;
+  min-height: 148px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-3);
+  gap: 12px;
   padding: var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -458,7 +458,7 @@ const features = [
 }
 .feature-card:active { transform: scale(0.995); }
 .feature-icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--color-primary-50); color: var(--color-primary-700); font-size: 21px; }
-.feature-copy { min-width: 0; display: grid; gap: 6px; margin-top: auto; }
+.feature-copy { min-width: 0; display: grid; gap: 5px; }
 .feature-copy strong { color: var(--color-text-primary); font-size: var(--text-md); font-weight: var(--weight-semibold); }
 .feature-copy span { color: var(--color-text-secondary); font-size: var(--text-sm); line-height: 1.6; }
 .feature-arrow {

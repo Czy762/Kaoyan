@@ -10,6 +10,21 @@
           <span class="brand-sub">基于 RAG 的考研学习助手</span>
         </span>
       </router-link>
+      <nav class="top-nav" aria-label="主要导航">
+        <el-menu
+          :default-active="$route.path"
+          router
+          mode="horizontal"
+          :ellipsis="false"
+          class="top-nav-menu"
+          background-color="transparent"
+        >
+          <el-menu-item v-for="item in navItems" :key="item.path" :index="item.path">
+            <el-icon><component :is="item.icon" /></el-icon>
+            <span>{{ item.label }}</span>
+          </el-menu-item>
+        </el-menu>
+      </nav>
       <div class="header-right">
         <el-dropdown class="mobile-more" trigger="click" @command="handleCommand">
           <button class="icon-btn" type="button" aria-label="打开更多导航">
@@ -50,36 +65,7 @@
 
     <div class="container">
       <!-- 左侧侧边栏 -->
-      <aside class="sidebar" aria-label="主要导航">
-        <el-menu
-          :default-active="$route.path"
-          router
-          class="sidebar-menu"
-          background-color="transparent"
-        >
-          <el-menu-item index="/front/home">
-            <el-icon><HomeFilled /></el-icon>
-            <span>首页</span>
-          </el-menu-item>
-          <el-menu-item index="/front/chat">
-            <el-icon><ChatDotRound /></el-icon>
-            <span>AI 问答大厅</span>
-          </el-menu-item>
-          <el-menu-item index="/front/knowledge">
-            <el-icon><Files /></el-icon>
-            <span>考研知识库</span>
-          </el-menu-item>
-          <el-menu-item index="/front/study-plan">
-            <el-icon><Calendar /></el-icon>
-            <span>学习计划</span>
-          </el-menu-item>
-          <el-menu-item index="/front/exercise">
-            <el-icon><EditPen /></el-icon>
-            <span>我的题目本</span>
-          </el-menu-item>
-        </el-menu>
-      </aside>
-
+      
       <!-- 主内容区 -->
       <main id="front-main" class="main" tabindex="-1">
         <BreadCrumb />
@@ -90,6 +76,19 @@
         </router-view>
       </main>
     </div>
+
+    <nav class="mobile-tabs" aria-label="主要导航">
+      <router-link
+        v-for="item in navItems"
+        :key="item.path"
+        :to="item.path"
+        class="mobile-tab"
+        :class="{ 'is-active': $route.path === item.path }"
+      >
+        <el-icon><component :is="item.icon" /></el-icon>
+        <span>{{ item.label }}</span>
+      </router-link>
+    </nav>
   </div>
 </template>
 
@@ -114,6 +113,15 @@ import {
 
 const userStore = useUserStore()
 const router = useRouter()
+
+// 导航单一数据源：桌面顶栏与移动端底部 tab 都用它
+const navItems = [
+  { path: '/front/home', label: '首页', icon: HomeFilled },
+  { path: '/front/chat', label: 'AI 问答大厅', icon: ChatDotRound },
+  { path: '/front/knowledge', label: '考研知识库', icon: Files },
+  { path: '/front/study-plan', label: '学习计划', icon: Calendar },
+  { path: '/front/exercise', label: '我的题目本', icon: EditPen }
+]
 
 const handleCommand = async (command) => {
   if (command === 'logout') {

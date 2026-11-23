@@ -64,13 +64,14 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/pinia/userStore'
 import { ElMessage } from 'element-plus'
 import { User, Lock, Loading, Reading } from '@element-plus/icons-vue'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 const userStore = useUserStore()
 const loading = ref(false)
@@ -122,7 +123,10 @@ async function handleLogin() {
       role: res.role
     }, res.role === 'admin')
     ElMessage.success(`欢迎回来，${userStore.displayName}！`)
-    if (res.role === 'admin') {
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    if (redirect) {
+      router.push(redirect)
+    } else if (res.role === 'admin') {
       router.push('/admin/dashboard')
     } else {
       router.push('/front/home')

@@ -89,24 +89,25 @@
       </div>
 
       <footer class="chat-footer">
-        <label class="field-label" for="chat-message">输入你的问题</label>
-        <el-input
-          id="chat-message"
-          v-model="userInput"
-          type="textarea"
-          :rows="3"
-          resize="none"
-          placeholder="例如：讲讲重要极限的定义"
-          @keydown.enter.ctrl.prevent="sendMessage"
-        />
-        <div class="composer-actions">
-          <div class="media-actions">
-            <VoiceRecorder @confirmed="useTranscript" />
-            <AttachmentTray :kinds="['question']" @uploaded="handleAttachment" />
+        <div class="composer">
+          <el-input
+            id="chat-message"
+            v-model="userInput"
+            type="textarea"
+            :rows="2"
+            resize="none"
+            placeholder="输入你的问题，Ctrl + Enter 发送"
+            @keydown.enter.ctrl.prevent="sendMessage"
+          />
+          <div class="composer-actions">
+            <div class="media-actions">
+              <VoiceRecorder @confirmed="useTranscript" />
+              <AttachmentTray :kinds="['question']" @uploaded="handleAttachment" />
+            </div>
+            <el-button type="primary" :disabled="!canSend" :loading="isStreaming" @click="sendMessage">
+              <el-icon><Promotion /></el-icon>发送
+            </el-button>
           </div>
-          <el-button type="primary" size="large" :disabled="!canSend" :loading="isStreaming" @click="sendMessage">
-            <el-icon><Promotion /></el-icon>发送
-          </el-button>
         </div>
         <div v-if="pendingAttachments.length" class="pending-attachments" role="status">
           <span>待随本次消息发送：</span>
@@ -507,7 +508,7 @@ onBeforeUnmount(() => chatStore.cancelStream())
 .chat-sidebar { display: flex; flex-direction: column; gap: 18px; }
 .panel-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: none; overflow: hidden; }
 .field-label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 600; color: var(--color-text-regular); }
-.chat-main { min-height: calc(100vh - 128px); display: grid; grid-template-rows: auto minmax(340px, 1fr) auto auto; height: calc(100vh - 128px); }
+.chat-main { min-height: calc(100vh - 182px); display: grid; grid-template-rows: auto minmax(320px, 1fr) auto auto; height: calc(100vh - 182px); }
 .chat-body {
   padding: 24px;
   overflow-y: auto;
@@ -672,7 +673,25 @@ onBeforeUnmount(() => chatStore.cancelStream())
   30% { opacity: 1; transform: translateY(-3px); }
 }
 .chat-footer { padding: 16px 22px 18px; border-top: 1px solid var(--color-border); background: #fff; flex-shrink: 0; }
-.composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; }
+.composer {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  padding: 8px 10px 8px;
+  transition: border-color var(--motion-fast) var(--ease-standard);
+
+  &:focus-within { border-color: var(--red-line); }
+
+  :deep(.el-textarea__inner) {
+    box-shadow: none !important;
+    background: transparent;
+    padding: 8px 6px;
+    font-size: 15px;
+    line-height: 1.7;
+    min-height: 58px !important;
+  }
+}
+.composer-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--color-border); }
 .media-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pending-attachments { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; color: var(--color-text-secondary); font-size: 12px; }
 .linked-doc-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 12px; background: var(--color-surface-soft); border: 1px dashed var(--color-border); border-radius: 8px; font-size: 13px; color: var(--color-text-primary); }

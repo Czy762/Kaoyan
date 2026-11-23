@@ -242,7 +242,7 @@ onMounted(loadPlans)
 </script>
 
 <style scoped lang="scss">
-.plan-page { max-width: 1100px; margin: 0 auto; }
+.plan-page { max-width: none; }
 .page-header { margin-bottom: var(--space-6); }
 .page-title-row { display: flex; align-items: center; gap: 14px; }
 .page-seal {

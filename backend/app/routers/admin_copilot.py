@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import json
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 
+from ..core.config import settings
 from .auth import require_admin
 from .runtime_common import mongo_from, services_from, utcnow
 
@@ -113,9 +115,10 @@ async def _gather_ops_data(mongo) -> dict:
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_ago = now - timedelta(days=7)
     docs_by_category = {}
-    async for row in mongo.knowledge_documents.aggregate(
+    cat_cursor = await mongo.knowledge_documents.aggregate(
         [{"$group": {"_id": "$category", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}]
-    ):
+    )
+    async for row in cat_cursor:
         docs_by_category[row["_id"] or "未分类"] = row["n"]
     return {
         "用户总数": await mongo.users.count_documents({}),
@@ -134,16 +137,18 @@ async def _gather_log_data(mongo) -> dict:
 
     since = utcnow() - timedelta(hours=24)
     by_level: dict[str, int] = {}
-    async for row in mongo.audit_logs.aggregate(
+    lvl_cursor = await mongo.audit_logs.aggregate(
         [{"$match": {"created_at": {"$gte": since}}},
          {"$group": {"_id": "$level", "n": {"$sum": 1}}}]
-    ):
+    )
+    async for row in lvl_cursor:
         by_level[row["_id"] or "unknown"] = row["n"]
     by_category: dict[str, int] = {}
-    async for row in mongo.audit_logs.aggregate(
+    cat_cursor = await mongo.audit_logs.aggregate(
         [{"$match": {"created_at": {"$gte": since}}},
          {"$group": {"_id": "$category", "n": {"$sum": 1}}}, {"$sort": {"n": -1}}, {"$limit": 6}]
-    ):
+    )
+    async for row in cat_cursor:
         by_category[row["_id"] or "unknown"] = row["n"]
     recent = []
     cursor = mongo.audit_logs.find(
@@ -176,6 +181,8 @@ async def _gather_health_data(mongo) -> dict:
 async def _gather_intent_data(mongo, intent: str) -> dict:
     if intent == "kb-health":
         return await _gather_health_data(mongo)
+    if intent == "kb-audit":
+        return await _gather_kb_audit_data(mongo)
     if intent == "log-analyst":
         return await _gather_log_data(mongo)
     if intent == "ops-qa":
@@ -255,3 +262,91 @@ async def copilot_chat(
 
     answer = "".join(tokens).strip() or "（助手未返回内容，请稍后重试）"
     return {"answer": answer, "intent": intent}
+
+
+# ==================== P3：质检智能体 ====================
+
+@router.post("/kb-quality/audit")
+async def run_kb_quality_audit(
+    request: Request,
+    _admin: dict = Depends(require_admin),
+):
+    """全库质检：轻量聚合 + Milvus 扫描，报告落库并写审计汇总。"""
+    from ..services.kb_quality import run_full_audit
+
+    services = services_from(request)
+    mc = _milvus_client(services)
+    mongo = mongo_from(request)
+    try:
+        summary = await run_full_audit(mongo, mc=mc)
+    except Exception as exc:
+        logger.exception("全库质检失败")
+        raise HTTPException(status_code=502, detail=f"质检失败: {exc}") from exc
+    return summary
+
+
+@router.get("/kb-quality/reports")
+async def list_kb_quality_reports(
+    request: Request,
+    level: str = Query("", description="按级别过滤：critical/warning/info/clean"),
+    limit: int = Query(20, ge=1, le=100),
+    _admin: dict = Depends(require_admin),
+):
+    """质检报告列表（Copilot 与前端共用）。"""
+    mongo = mongo_from(request)
+    where: dict = {}
+    if level:
+        where["level"] = level
+    cursor = mongo.named("kb_quality_reports").find(where).sort("updated_at", -1).limit(limit)
+    items = []
+    async for doc in cursor:
+        items.append({
+            "document_id": doc.get("document_id", ""),
+            "guide_name": doc.get("guide_name", ""),
+            "category": doc.get("category", ""),
+            "chunk_count": doc.get("chunk_count"),
+            "content_len": doc.get("content_len"),
+            "level": doc.get("level", "clean"),
+            "checks": doc.get("checks", []),
+            "updated_at": str(doc.get("updated_at", "")),
+        })
+    return {"items": items, "total": len(items)}
+
+
+def _milvus_client(services) -> Any:
+    """复用基础设施 Milvus 连接创建一个轻量客户端（质检专用，超时短）。"""
+    try:
+        from pymilvus import MilvusClient
+
+        return MilvusClient(uri=settings.MILVUS_URI, timeout=15)
+    except Exception as exc:
+        logger.warning("Milvus 质检客户端创建失败: %s", exc)
+        return None
+
+
+# kb-audit 意图关键词
+_INTENT_KEYWORDS["kb-audit"] = ("质检", "质量", "重复", "切分", "分类建议", "体检报告")
+
+
+async def _gather_kb_audit_data(mongo) -> dict:
+    from ..services.kb_quality import run_full_audit  # noqa: F401 - 不在此触发全库体检
+
+    latest = await mongo.audit_logs.find_one({"category": "kb_quality"}, sort=[("created_at", -1)])
+    worst = []
+    cursor = mongo.named("kb_quality_reports").find({"level": {"$ne": "clean"}}).sort("updated_at", -1).limit(6)
+    async for doc in cursor:
+        worst.append({
+            "资料": doc.get("guide_name", ""),
+            "级别": doc.get("level", ""),
+            "问题": [c.get("detail", "") for c in doc.get("checks", [])][:3],
+        })
+    open_audits = await mongo.named("kb_quality_reports").count_documents({"level": {"$ne": "clean"}})
+    return {
+        "上次全库体检": {
+            "时间": str(latest.get("created_at", ""))[:19] if latest else "尚未体检",
+            "摘要": (latest.get("message", "") or "")[:120] if latest else "",
+        },
+        "有问题的文档数": open_audits,
+        "问题样例": worst,
+        "提示": "没有质检报告时，请先让管理员点「立即体检」或在知识库管理页触发全库质检",
+    }

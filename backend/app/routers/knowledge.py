@@ -14,6 +14,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from ..core.mongo_db import get_mongo
+from ..routers.runtime_common import utcnow
 from ..core.config import settings
 from ..core.security import decode_access_token
 from ..routers.auth import get_current_user, require_admin
@@ -48,6 +49,44 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 
 SUPPORTED_KNOWLEDGE_EXTS = {".pdf", ".docx", ".doc", ".txt", ".md", ".markdown"}
+
+
+async def _quality_check_after_upload(document_id: str) -> None:
+    """上传入库后自动质检（P3）：报告落 kb_quality_reports，问题写审计日志。"""
+    import logging as _logging
+
+    _logger = _logging.getLogger(__name__)
+    try:
+        from ..services.kb_quality import inspect_and_record
+
+        mongo = await get_mongo().__anext__()
+        doc = await mongo.knowledge_documents.find_one({"document_id": document_id})
+        if not doc:
+            return
+        from pymilvus import MilvusClient
+        from ..core.config import settings as _settings
+
+        mc = MilvusClient(uri=_settings.MILVUS_URI, timeout=15)
+        report = await inspect_and_record(mongo, doc, mc=mc)
+        if report.get("level") not in ("clean", "info"):
+            audit_coll = mongo["audit_logs"] if hasattr(mongo, "__getitem__") else mongo.audit_logs
+            await audit_coll.insert_one({
+                "id": f"{utcnow().strftime('%Y%m%d%H%M%S')}-qcheck",
+                "actor_id": "system",
+                "level": report["level"],
+                "category": "kb_quality",
+                "message": f"[知识库质检] 新入库《{report.get('guide_name', '')}》{report['level']}",
+                "detail": json_dumps([c.get("detail") for c in report.get("checks", [])]),
+                "created_at": utcnow(),
+            })
+        _logger.info("上传后质检完成: %s level=%s", document_id, report.get("level"))
+    except Exception as exc:
+        _logger.warning("上传后质检失败 (%s): %s", document_id, exc)
+
+
+def json_dumps(data) -> str:
+    import json as _json
+    return _json.dumps(data, ensure_ascii=False, default=str)[:1500]
 
 
 async def _ingest_uploaded_file(file: UploadFile, category: str, sub_category: str = "") -> dict:
@@ -412,6 +451,9 @@ async def upload_document(
     result = await _ingest_uploaded_file(file, category, sub_category)
     if result["status"] == "failed":
         raise HTTPException(status_code=400, detail=result["error"])
+    # 入库后自动质检（fire-and-forget，不阻塞上传响应；失败静默）
+    if result.get("document_id"):
+        asyncio.create_task(_quality_check_after_upload(result["document_id"]))
     return {
         "ok": True,
         "document": result,

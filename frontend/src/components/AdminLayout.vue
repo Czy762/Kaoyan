@@ -63,7 +63,13 @@
     </div>
 
     <!-- 管理助手侧边抽屉 -->
-    <el-drawer v-model="copilotVisible" title="管理助手 · 知识库健康" direction="rtl" size="400px">
+    <el-drawer
+      v-model="copilotVisible"
+      title="管理助手 · 知识库健康"
+      direction="rtl"
+      size="400px"
+      append-to-body
+    >
       <div class="copilot-body">
         <div class="health-toolbar">
           <el-button type="primary" size="small" :loading="healthChecking" @click="runHealthCheck">
@@ -307,6 +313,13 @@ const logout = () => {
 }
 
 /* 管理助手 */
+/* 抽屉/遮罩动画提速（默认 ~300ms，配合 header 的 backdrop-filter 会掉帧） */
+:deep(.el-overlay) { transition: opacity 0.18s ease !important; }
+:deep(.el-drawer) {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) !important;
+  will-change: transform;
+}
+
 .copilot-btn {
   display: inline-flex;
   align-items: center;
@@ -324,6 +337,10 @@ const logout = () => {
   &:hover {
     border-color: var(--color-primary-200);
     color: var(--color-primary-700);
+  }
+
+  &:active {
+    transform: scale(0.97);
   }
 }
 

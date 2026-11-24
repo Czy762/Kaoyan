@@ -31,5 +31,8 @@ export default {
   },
   ackKbAlert(alertId) {
     return request.post(`/admin/kb-alerts/${alertId}/ack`)
+  },
+  copilotChat(data) {
+    return request.post('/admin/copilot/chat', data)
   }
 }

@@ -43,7 +43,7 @@
           <span class="admin-name">{{ userStore.displayName }}</span>
         </div>
         <div class="header-right">
-          <button class="copilot-btn" type="button" :title="openAlertCount ? `${openAlertCount} 条知识库预警` : '管理助手'" @click="copilotVisible = true">
+          <button class="copilot-btn" type="button" :title="openAlertCount ? `${openAlertCount} 条知识库预警` : '管理助手'" @click="copilotVisible = true; refreshAlerts()">
             <el-badge :value="openAlertCount" :hidden="!openAlertCount" :max="99">
               <el-icon :size="18"><Bell /></el-icon>
             </el-badge>
@@ -94,7 +94,31 @@
           </div>
         </div>
 
-        <p class="copilot-hint">巡检每天自动执行一次，预警与处理记录均写入日志审计。对话助手即将上线。</p>
+        <div class="copilot-chat">
+          <div class="chat-log" ref="chatLogRef">
+            <div v-if="!chatMessages.length" class="chat-empty">
+              试试问我：<br />· 知识库现在健康吗？<br />· 最近有哪些错误日志？<br />· 这周入库了多少文档？
+            </div>
+            <div v-for="(m, i) in chatMessages" :key="i" class="chat-msg" :class="m.role">
+              <div class="chat-bubble">
+                <span v-if="m.role === 'ai' && m.intentLabel" class="chat-intent">{{ m.intentLabel }}</span>
+                <p v-html="m.text"></p>
+              </div>
+            </div>
+            <div v-if="chatLoading" class="chat-msg ai">
+              <div class="chat-bubble chat-typing">正在查看后台数据…</div>
+            </div>
+          </div>
+          <div class="chat-input-row">
+            <el-input
+              v-model="chatInput" placeholder="问我后台的任何事…"
+              :disabled="chatLoading" @keyup.enter="sendChat"
+            />
+            <el-button type="primary" :loading="chatLoading" @click="sendChat">发送</el-button>
+          </div>
+        </div>
+
+        <p class="copilot-hint">巡检每天自动执行一次，预警与处理记录均写入日志审计。</p>
       </div>
     </el-drawer>
   </div>
@@ -145,6 +169,48 @@ function refreshAlerts() {
 
 const fmtTime = (v) => (typeof v === 'string' && v.length >= 16 ? v.replace('T', ' ').slice(0, 16) : v || '')
 
+/* ---------- Copilot 对话 ---------- */
+import { nextTick } from 'vue'
+
+const chatMessages = ref([])
+const chatInput = ref('')
+const chatLoading = ref(false)
+const chatLogRef = ref(null)
+
+const INTENT_LABELS = { 'kb-health': '健康巡检', 'log-analyst': '日志分析', 'ops-qa': '运营问数', general: '综合' }
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+async function scrollChat() {
+  await nextTick()
+  if (chatLogRef.value) chatLogRef.value.scrollTop = chatLogRef.value.scrollHeight
+}
+
+async function sendChat() {
+  const text = chatInput.value.trim()
+  if (!text || chatLoading.value) return
+  chatMessages.value.push({ role: 'user', text: escapeHtml(text) })
+  chatInput.value = ''
+  chatLoading.value = true
+  await scrollChat()
+  try {
+    const history = chatMessages.value.slice(-6).map((m) => ({ role: m.role, text: m.text }))
+    const res = await adminApi.copilotChat({ message: text, history })
+    chatMessages.value.push({
+      role: 'ai',
+      text: escapeHtml(res.answer).replace(/\n/g, '<br />'),
+      intentLabel: INTENT_LABELS[res.intent] || ''
+    })
+  } catch (e) {
+    chatMessages.value.push({ role: 'ai', text: e.response?.data?.detail || '助手暂时不可用，请稍后重试' })
+  } finally {
+    chatLoading.value = false
+    await scrollChat()
+  }
+}
+
 async function runHealthCheck() {
   healthChecking.value = true
   try {
@@ -177,6 +243,68 @@ const logout = () => {
 
 <style scoped lang="scss">
 @import '@/styles/admin.scss';
+
+/* Copilot 对话区 */
+.copilot-chat {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.chat-log {
+  height: 300px;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--color-surface-soft);
+}
+.chat-empty {
+  margin: auto;
+  font-size: 12.5px;
+  line-height: 2;
+  color: var(--color-text-muted);
+  text-align: left;
+}
+.chat-msg { display: flex; }
+.chat-msg.user { justify-content: flex-end; }
+.chat-bubble {
+  max-width: 88%;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.chat-msg.ai .chat-bubble {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+}
+.chat-msg.user .chat-bubble {
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+  color: var(--ink-1);
+}
+.chat-bubble p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+.chat-intent {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.chat-typing { color: var(--color-text-muted); }
+.chat-input-row {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
 
 /* 管理助手 */
 .copilot-btn {

@@ -516,8 +516,7 @@ class KnowledgeService:
                 {"document_id": {"$in": document_ids}}
             )
             if result.deleted_count > 0:
-                for document_id in document_ids:
-                    await _milvus_delete_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id)
+                await _milvus_batch_delete_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_ids)
                 _search_cache.clear()
             return result.deleted_count
         except Exception as e:
@@ -534,11 +533,10 @@ class KnowledgeService:
                 {"$set": {"enabled": enabled, "updated_at": datetime.now(timezone.utc)}},
             )
             if result.modified_count > 0:
-                for document_id in document_ids:
-                    await _milvus_patch_doc_sync(
-                        settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
-                        {"enabled": enabled},
-                    )
+                await _milvus_batch_patch_sync(
+                    settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_ids,
+                    {"enabled": enabled},
+                )
                 _search_cache.clear()
             return result.modified_count
         except Exception as e:
@@ -563,11 +561,10 @@ class KnowledgeService:
                 },
             )
             if result.modified_count > 0:
-                for document_id in document_ids:
-                    await _milvus_patch_doc_sync(
-                        settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_id,
-                        {"category": category},
-                    )
+                await _milvus_batch_patch_sync(
+                    settings.MILVUS_URI, KNOWLEDGE_COLLECTION, document_ids,
+                    {"category": category},
+                )
                 _search_cache.clear()
             return result.modified_count
         except Exception as e:
@@ -721,21 +718,86 @@ async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
     await asyncio.to_thread(_work)
 
 
-async def _milvus_delete_sync(uri: str, collection: str, document_id: str) -> None:
-    """按 document_id 删除 Milvus 中的全部 chunk（独立线程，失败仅告警）。"""
+async def _milvus_batch_delete_sync(uri: str, collection: str, document_ids: list[str]) -> None:
+    """按 document_id 列表批量删除 Milvus 向量（单连接单 flush）。
+
+    旧实现逐篇新建连接串行删除，勾选 N 篇要 N 次连接+flush，是后台批量
+    操作卡顿的主因；改为一次 in 过滤删除。
+    """
     import asyncio
+    import json as _json
+
+    if not document_ids:
+        return
 
     def _work():
         try:
             from pymilvus import MilvusClient
-            mclient = MilvusClient(uri=uri, timeout=5)
-            if mclient.has_collection(collection):
-                mclient.delete(collection_name=collection, filter=f'document_id == "{document_id}"')
-                mclient.flush(collection)
+            mclient = MilvusClient(uri=uri, timeout=15)
+            if not mclient.has_collection(collection):
+                return
+            ids_literal = _json.dumps(document_ids)
+            mclient.delete(collection_name=collection, filter=f"document_id in {ids_literal}")
+            mclient.flush(collection)
         except Exception as e:
-            logger.warning(f"Milvus 删除向量失败: {e}")
+            logger.warning(f"Milvus 批量删除向量失败: {e}")
 
     await asyncio.to_thread(_work)
+
+
+async def _milvus_batch_patch_sync(
+    uri: str, collection: str, document_ids: list[str], fields: dict
+) -> None:
+    """批量同步 Milvus 行字段（enabled/category 等），单连接单 flush。
+
+    query 拉取行时必须带全字段（含 owner_id），upsert 按 PK 覆盖整行，
+    漏拉字段会导致该字段被清空（历史上曾因此丢过 owner_id）。
+    """
+    import asyncio
+    import json as _json
+
+    if not document_ids:
+        return
+
+    OUTPUT_FIELDS = [
+        "chunk_id", "document_id", "dense_vector", "content", "page",
+        "guide_name", "category", "owner_id", "enabled",
+    ]
+
+    def _work():
+        try:
+            from pymilvus import MilvusClient
+            mclient = MilvusClient(uri=uri, timeout=15)
+            if not mclient.has_collection(collection):
+                return
+            ids_literal = _json.dumps(document_ids)
+            rows = mclient.query(
+                collection,
+                filter=f"document_id in {ids_literal}",
+                output_fields=OUTPUT_FIELDS,
+                limit=16384,
+            )
+            if not rows:
+                logger.info(f"Milvus 批量字段同步跳过: {len(document_ids)} 篇均无向量")
+                return
+            for row in rows:
+                row.update(fields)
+                if hasattr(row.get("dense_vector"), "tolist"):
+                    row["dense_vector"] = row["dense_vector"].tolist()
+            up = mclient.upsert(collection_name=collection, data=rows)
+            mclient.flush(collection)
+            logger.info(f"Milvus 批量字段同步: {len(document_ids)} 篇 / {len(rows)} 行 ret={up}")
+        except Exception as e:
+            logger.warning(f"Milvus 批量字段同步失败: {e}")
+
+    await asyncio.to_thread(_work)
+
+
+async def _milvus_delete_sync(uri: str, collection: str, document_id: str) -> None:
+    """按 document_id 删除 Milvus 中的全部 chunk（独立线程，失败仅告警）。"""
+    import asyncio
+
+    await _milvus_batch_delete_sync(uri, collection, [document_id])
 
 
 async def _milvus_patch_doc_sync(uri: str, collection: str, document_id: str, fields: dict) -> None:
@@ -745,30 +807,7 @@ async def _milvus_patch_doc_sync(uri: str, collection: str, document_id: str, fi
     """
     import asyncio
 
-    def _work():
-        try:
-            from pymilvus import MilvusClient
-            mclient = MilvusClient(uri=uri, timeout=5)
-            if not mclient.has_collection(collection):
-                return
-            rows = mclient.query(
-                collection,
-                filter=f'document_id == "{document_id}"',
-                output_fields=["chunk_id", "document_id", "dense_vector", "content", "page", "guide_name", "category", "enabled"],
-            )
-            if not rows:
-                logger.info(f"Milvus 字段同步跳过: {document_id} 无向量")
-                return
-            for row in rows:
-                row.update(fields)
-            up = mclient.upsert(collection_name=collection, data=rows)
-            logger.info(f"Milvus 字段同步 upsert: {document_id} rows={len(rows)} ret={up}")
-            mclient.flush(collection)
-            logger.info(f"Milvus 字段同步 flush 完成: {document_id}")
-        except Exception as e:
-            logger.warning(f"Milvus 字段同步失败: {e}")
-
-    await asyncio.to_thread(_work)
+    await _milvus_batch_patch_sync(uri, collection, [document_id], fields)
 
 
 async def _milvus_search(

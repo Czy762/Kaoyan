@@ -189,8 +189,9 @@ async def grade_quiz(
 
     saved_wrong = 0
     if save_wrong and wrong_items and not session.get("graded"):
-        for q in wrong_items:
-            await mongo.wrong_answers.insert_one({
+        now = utcnow()
+        await mongo.wrong_answers.insert_many([
+            {
                 "id": new_id("wrong"),
                 "owner_id": current_user["user_id"],
                 "question_id": q.get("question_id", ""),
@@ -207,10 +208,12 @@ async def grade_quiz(
                 "status": "未掌握",
                 "review_count": 0,
                 "next_review_at": _next_review_at(0),
-                "created_at": utcnow(),
-                "updated_at": utcnow(),
-            })
-            saved_wrong += 1
+                "created_at": now,
+                "updated_at": now,
+            }
+            for q in wrong_items
+        ])
+        saved_wrong = len(wrong_items)
 
     await collection.update_one({"id": session_id}, {"$set": {"graded": True}})
 

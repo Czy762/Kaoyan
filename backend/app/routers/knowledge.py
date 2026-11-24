@@ -259,6 +259,7 @@ async def list_documents(
 
 @router.get("/documents/{document_id}")
 async def get_document(
+    request: Request,
     document_id: str,
     _user: dict = Depends(get_current_user),
 ):

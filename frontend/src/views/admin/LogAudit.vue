@@ -34,6 +34,8 @@
               <el-option label="管理员操作" value="admin_action" />
               <el-option label="违规拦截" value="violation_intercept" />
               <el-option label="知识库管理" value="knowledge_manage" />
+              <el-option label="知识库预警" value="kb_health" />
+              <el-option label="知识库质检" value="kb_quality" />
               <el-option label="数据导入" value="data_import" />
             </el-select>
           </div>
@@ -171,6 +173,8 @@ function categoryLabel(cat) {
     admin_action: '管理员操作',
     violation_intercept: '违规拦截',
     knowledge_manage: '知识库管理',
+    kb_health: '知识库预警',
+    kb_quality: '知识库质检',
     data_import: '数据导入'
   }
   return map[cat] || cat || '-'

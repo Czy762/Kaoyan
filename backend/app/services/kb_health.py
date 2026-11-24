@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 MILVUS_KNOWLEDGE_COLLECTION = "knowledge_embeddings"
 
+_LEVEL_ORDER = {"info": 0, "warning": 1, "critical": 2}
+
 # 触发阈值
 ZERO_PAGE_RATIO_THRESHOLD = 0.6     # page=0 的文档占比超过 60% 预警
 DISABLED_RATIO_THRESHOLD = 0.10     # 禁用文档占比超过 10% 预警
@@ -170,7 +172,10 @@ async def _persist_alert(mongo: Any, alert: dict[str, Any]) -> dict[str, Any]:
     existing = await coll.find_one({"rule_id": alert["rule_id"], "status": "open"})
 
     is_new = existing is None
+    escalated = False
     if existing:
+        # 级别升级（warning→critical）时视为值得再次留痕的事件
+        escalated = _LEVEL_ORDER.get(alert["level"], 0) > _LEVEL_ORDER.get(existing.get("level", "info"), 0)
         await coll.update_one(
             {"id": existing["id"]},
             {"$set": {"detail": alert["detail"], "data": alert["data"],
@@ -197,16 +202,17 @@ async def _persist_alert(mongo: Any, alert: dict[str, Any]) -> dict[str, Any]:
         await coll.insert_one(doc)
         stored = {**alert, "id": doc["id"], "is_new": True, "seen_count": 1}
 
-    # 预警在审计日志留痕（日志闭环要求）
-    await mongo.audit_logs.insert_one({
-        "id": f"{now.strftime('%Y%m%d%H%M%S')}-{alert['rule_id']}",
-        "actor_id": "system",
-        "level": {"critical": "error", "warning": "warning", "info": "info"}.get(alert["level"], "info"),
-        "category": "kb_health",
-        "message": f"[知识库预警] {alert['title']}",
-        "detail": alert["detail"],
-        "created_at": now,
-    })
+    # 审计留痕（日志闭环要求）：只在首次出现或级别升级时写，避免每日巡检刷屏
+    if is_new or escalated:
+        await mongo.audit_logs.insert_one({
+            "id": f"{now.strftime('%Y%m%d%H%M%S')}-{alert['rule_id']}",
+            "actor_id": "system",
+            "level": {"critical": "error", "warning": "warning", "info": "info"}.get(alert["level"], "info"),
+            "category": "kb_health",
+            "message": f"[知识库预警] {alert['title']}" + ("（级别升级）" if escalated else ""),
+            "detail": alert["detail"],
+            "created_at": now,
+        })
     return stored
 
 

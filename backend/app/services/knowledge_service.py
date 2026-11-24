@@ -172,6 +172,7 @@ class KnowledgeService:
         top_k: int = 5,
         category: str | None = None,
         document_id: str | None = None,
+        owner_id: str | None = None,
     ) -> list[dict]:
         """检索知识库，返回匹配的文档片段。
 
@@ -181,7 +182,7 @@ class KnowledgeService:
             return []
 
         query_clean = _sanitize_text(query.strip())
-        cache_key = f"{query_clean}:{top_k}:{category or ''}:{document_id or ''}"
+        cache_key = f"{query_clean}:{top_k}:{category or ''}:{document_id or ''}:{owner_id or ''}"
 
         # 检查缓存
         if cache_key in _search_cache:
@@ -225,6 +226,9 @@ class KnowledgeService:
                         filter_expr += f' and category == "{category}"'
                     if document_id:
                         filter_expr += f' and document_id == "{document_id}"'
+                    if owner_id:
+                        # 数据隔离：公共资料 + 本人笔记
+                        filter_expr += f' and owner_id in ["public", "{owner_id}"]'
 
                     hits = await _milvus_search(
                         self._milvus, KNOWLEDGE_COLLECTION, vector, top_k * 2, filter_expr
@@ -265,6 +269,7 @@ class KnowledgeService:
                         "$text": {"$search": query_clean},
                         **({"category": category} if category else {}),
                         **({"document_id": document_id} if document_id else {}),
+                        **({"owner_id": {"$in": ["public", owner_id]}} if owner_id else {}),
                     },
                     {"score": {"$meta": "textScore"}},
                 ).sort([("score", {"$meta": "textScore"})]).limit(top_k * 2)
@@ -317,8 +322,14 @@ class KnowledgeService:
         sub_category: str | None = None,
         keyword: str = "",
         visible_only: bool = False,
+        owner_scope: str | None = None,
     ) -> dict:
-        """获取知识库文档列表。visible_only=True 时仅返回普通用户可见（user_visible=True）的文档。"""
+        """获取知识库文档列表。
+
+        owner_scope=None：不过滤（管理员后台）；"public"：公共资料；
+        "user:<uid>"：限定单个用户的笔记；"mixed:<uid>"：公共+该用户笔记。
+        visible_only=True 时仅返回普通用户可见（user_visible=True）的文档。
+        """
         if self._db is None:
             return {"items": [], "total": 0, "page": page, "page_size": page_size}
 
@@ -326,6 +337,13 @@ class KnowledgeService:
             query: dict[str, Any] = {}
             if visible_only:
                 query["user_visible"] = True
+            if owner_scope:
+                if owner_scope.startswith("user:"):
+                    query["owner_id"] = owner_scope.split(":", 1)[1]
+                elif owner_scope == "public":
+                    query["owner_id"] = "public"
+                elif owner_scope.startswith("mixed:"):
+                    query["owner_id"] = {"$in": ["public", owner_scope.split(":", 1)[1]]}
             if category:
                 categories = [c.strip() for c in category.split(",") if c.strip()]
                 if len(categories) > 1:
@@ -350,12 +368,19 @@ class KnowledgeService:
             logger.error(f"获取文档列表失败: {e}")
             return {"items": [], "total": 0, "page": page, "page_size": page_size}
 
-    async def find_by_file_hash(self, file_hash: str) -> dict | None:
-        """按内容指纹（MD5）查找已入库文档，用于上传去重。"""
+    async def find_by_file_hash(self, file_hash: str, owner_id: str | None = None) -> dict | None:
+        """按内容指纹（MD5）查找已入库文档，用于上传去重。
+
+        owner_id 给定时，查重范围为「公共 + 该用户」：同一文件全局只保留一份公共副本，
+        用户上传与公共内容相同文件时同样跳过（内容一致无需私有副本）。
+        """
         if self._db is None or not file_hash:
             return None
         try:
-            return await self._db.knowledge_documents.find_one({"file_hash": file_hash})
+            where: dict[str, Any] = {"file_hash": file_hash}
+            if owner_id:
+                where["owner_id"] = {"$in": ["public", owner_id]}
+            return await self._db.knowledge_documents.find_one(where)
         except Exception as e:
             logger.error(f"查找文件哈希失败: {e}")
             return None
@@ -657,6 +682,7 @@ async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
                 FieldSchema(name="page", dtype=DataType.INT64),
                 FieldSchema(name="guide_name", dtype=DataType.VARCHAR, max_length=512),
                 FieldSchema(name="category", dtype=DataType.VARCHAR, max_length=128),
+                FieldSchema(name="owner_id", dtype=DataType.VARCHAR, max_length=64),
                 FieldSchema(name="enabled", dtype=DataType.BOOL),
             ]
             schema = CollectionSchema(fields=fields, description="知识库向量集合")
@@ -672,6 +698,7 @@ async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
         rows = []
         # 确定性 chunk_id（doc_id + 块序号）：重向量化幂等，重跑不会产生重复行
         doc_id = str(doc.get("document_id", "") or "unknown")
+        owner_id = str(doc.get("owner_id", "") or "public")[:64]
         for idx, (chunk, vec) in enumerate(zip(chunks, vectors)):
             rows.append({
                 "chunk_id": f"{doc_id}-c{idx}",
@@ -681,6 +708,7 @@ async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
                 "page": doc.get("page", 0),
                 "guide_name": (doc.get("guide_name", "") or "")[:512],
                 "category": (doc.get("category", "") or "")[:128],
+                "owner_id": owner_id,
                 "enabled": True,
             })
         if rows:

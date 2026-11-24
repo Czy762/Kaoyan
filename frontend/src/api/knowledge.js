@@ -38,4 +38,6 @@ export const knowledgeApi = {
   batchDelete: (data) => request.post('/knowledge/documents/batch-delete', data),
   batchToggle: (data) => request.post('/knowledge/documents/batch-toggle', data),
   batchCategory: (data) => request.post('/knowledge/documents/batch-category', data),
+  // 学生删除自己的笔记（公共资料走管理员端点）
+  deleteNote: (id) => request.delete(`/knowledge/notes/${id}`),
 }

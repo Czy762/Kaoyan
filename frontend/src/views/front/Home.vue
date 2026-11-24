@@ -137,8 +137,8 @@
         <article class="tip-item">
           <span class="tip-icon"><el-icon><Files /></el-icon></span>
           <div>
-            <strong>先建知识库</strong>
-            <p>在「考研知识库」上传你的讲义、真题或笔记（PDF / Word / TXT / MD），助手回答时会引用其中内容并标注出处。</p>
+            <strong>资料已就绪</strong>
+            <p>公共资料库已收录真题与讲义，直接提问即可；自己的笔记在「考研知识库 → 我的笔记」上传，提问时会一并检索。</p>
           </div>
         </article>
         <article class="tip-item">

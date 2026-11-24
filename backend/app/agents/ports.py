@@ -10,7 +10,8 @@ class RetrievalPort(Protocol):
     """知识库检索端口：把用户问题映射为知识库证据列表。"""
 
     async def retrieve(
-        self, *, query: str, limit: int, document_id: str | None = None, category: str | None = None
+        self, *, query: str, limit: int, document_id: str | None = None,
+        category: str | None = None, owner_id: str | None = None
     ) -> list[dict]: ...
 
 

@@ -62,6 +62,7 @@ class RetrievalAgent:
             query=context.user_message,
             limit=self._limit,
             document_id=context.knowledge_document_id or None,
+            owner_id=context.owner_id or None,
         )
         return result_for(context, AgentName.RETRIEVAL, payload)
 

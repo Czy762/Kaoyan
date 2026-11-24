@@ -183,6 +183,7 @@ class QuizAgent:
         difficulty: int = 2,
         count: int = 5,
         types: list[str] | None = None,
+        owner_id: str | None = None,
     ) -> dict[str, Any]:
         if subject not in SUBJECTS:
             raise QuizGenerationError(f"subject must be one of {SUBJECTS}")
@@ -192,7 +193,9 @@ class QuizAgent:
         # 科目词参与检索（BM25 兜底路依赖词面命中），category 参数再硬过滤一次；
         # 泛词（"核心考点"之类）会让 Mongo $text 全文检索零命中，因此不放填充词
         query = " ".join(w for w in (subject, topic) if w).strip() or subject
-        evidence = await self._retrieval.retrieve(query=query, limit=8, category=subject)
+        evidence = await self._retrieval.retrieve(
+            query=query, limit=8, category=subject, owner_id=owner_id
+        )
         evidence = [e for e in evidence if (e.get("snippet") or "").strip()]
         if not evidence:
             raise QuizGenerationError("知识库中没有检索到与该科目相关的资料，无法出题")

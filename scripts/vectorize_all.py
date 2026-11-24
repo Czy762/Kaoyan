@@ -82,6 +82,7 @@ async def main() -> int:
             FieldSchema(name="page", dtype=DataType.INT64),
             FieldSchema(name="guide_name", dtype=DataType.VARCHAR, max_length=512),
             FieldSchema(name="category", dtype=DataType.VARCHAR, max_length=128),
+            FieldSchema(name="owner_id", dtype=DataType.VARCHAR, max_length=64),
             FieldSchema(name="enabled", dtype=DataType.BOOL),
         ]
         schema = CollectionSchema(fields=fields, description="知识库向量集合")
@@ -197,6 +198,7 @@ async def main() -> int:
                 "page": doc.get("page", 0),
                 "guide_name": (doc.get("guide_name", "") or "")[:512],
                 "category": (doc.get("category", "") or "")[:128],
+                "owner_id": str(doc.get("owner_id", "") or "public")[:64],
                 "enabled": True,
             })
         try:

@@ -183,7 +183,7 @@ class KnowledgeIngestor:
     async def ingest_file(
         self, file_path: str | Path, category: str = "general",
         display_name: str | None = None, sub_category: str = "",
-        file_hash: str = "",
+        file_hash: str = "", owner_id: str = "public",
     ) -> dict:
         """导入单个文件到知识库。display_name：用户原始文件名（去扩展名），避免使用 uuid 重命名后的编号。"""
         path = Path(file_path)
@@ -241,6 +241,7 @@ class KnowledgeIngestor:
             "guide_name": guide_name,
             "category": category,
             "sub_category": sub_category,
+            "owner_id": owner_id or "public",
             "file_hash": file_hash,
             "content": content,
             "page": 0,

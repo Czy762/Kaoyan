@@ -89,7 +89,7 @@ def json_dumps(data) -> str:
     return _json.dumps(data, ensure_ascii=False, default=str)[:1500]
 
 
-async def _ingest_uploaded_file(file: UploadFile, category: str, sub_category: str = "") -> dict:
+async def _ingest_uploaded_file(file: UploadFile, category: str, sub_category: str = "", owner_id: str = "public") -> dict:
     """处理单个知识库上传文件：校验 → 保存 → 解析入库。
 
     异常不抛出，统一以 dict 返回（批量场景需要逐文件隔离）。
@@ -105,8 +105,9 @@ async def _ingest_uploaded_file(file: UploadFile, category: str, sub_category: s
         _validate_upload_size(content)
         file_hash = hashlib.md5(content).hexdigest()
         service = get_knowledge_service()
-        # 内容指纹去重：同一文件（无论文件名）重复上传直接跳过，不重复入库/向量化
-        existing = await service.find_by_file_hash(file_hash)
+        # 内容指纹去重：公共库或本人已有同一文件则跳过（不同用户上传相同文件各存一份，
+        # 但若公共库已有同内容文件则无需私有副本）
+        existing = await service.find_by_file_hash(file_hash, owner_id=owner_id)
         if existing:
             return {
                 "file": file.filename,
@@ -121,7 +122,8 @@ async def _ingest_uploaded_file(file: UploadFile, category: str, sub_category: s
             f.write(content)
         ingestor = KnowledgeIngestor(service)
         result = await ingestor.ingest_file(
-            file_path, category, display_name=Path(file.filename).stem, sub_category=sub_category, file_hash=file_hash
+            file_path, category, display_name=Path(file.filename).stem,
+            sub_category=sub_category, file_hash=file_hash, owner_id=owner_id
         )
         return {
             "file": file.filename,
@@ -210,10 +212,11 @@ async def search_knowledge(
     category: Optional[str] = Query(None),
     current_user: dict = Depends(get_current_user),
 ):
-    """检索知识库。"""
+    """检索知识库（公共资料 + 本人笔记）。"""
     try:
         service = get_knowledge_service()
-        results = await service.search(query=query, top_k=top_k, category=category)
+        owner_id = current_user.get("user_id", "")
+        results = await service.search(query=query, top_k=top_k, category=category, owner_id=owner_id)
         return {"query": query, "top_k": top_k, "category": category, "results": results, "total": len(results)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"检索失败: {e}")
@@ -221,21 +224,33 @@ async def search_knowledge(
 
 @router.get("/documents")
 async def list_documents(
+    request: Request,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     category: Optional[str] = Query(None),
     sub_category: Optional[str] = Query(None),
     keyword: str = Query(""),
+    scope: str = Query("", description="public=公共资料; mine=我的笔记; 空=默认(管理员全量/学生混合)"),
     _user: dict = Depends(get_current_user),
 ):
-    """获取知识库文档列表（支持一级/二级分类过滤）。普通用户仅可见 user_visible 的教材/笔记，真题仅管理员可见。"""
+    """获取知识库文档列表。scope 支持前台「公共资料 / 我的笔记」两个标签页。"""
     try:
         service = get_knowledge_service()
-        visible_only = _user.get("role") != "admin"
+        uid = _user.get("user_id", "")
+        is_admin = _user.get("role") == "admin"
+        visible_only = not is_admin
+        if scope == "public":
+            owner_scope = "public"
+            visible_only = False if is_admin else visible_only
+        elif scope == "mine":
+            owner_scope = f"user:{uid}"
+            visible_only = False
+        else:
+            owner_scope = None if is_admin else f"mixed:{uid}"
         result = await service.list_documents(
             page=page, page_size=page_size, category=category,
             sub_category=sub_category, keyword=keyword,
-            visible_only=visible_only,
+            visible_only=visible_only, owner_scope=owner_scope,
         )
         return result
     except Exception as e:
@@ -247,8 +262,9 @@ async def get_document(
     document_id: str,
     _user: dict = Depends(get_current_user),
 ):
-    """获取单个知识库文档。普通用户无法获取 user_visible=False 的文档（真题）。"""
+    """获取单个知识库文档。数据隔离：仅公共资料与本人笔记可读。"""
     try:
+        await _ensure_readable(request, document_id, _user)
         service = get_knowledge_service()
         doc = await service.get_document(document_id, visible_only=_user.get("role") != "admin")
         if not doc:
@@ -328,6 +344,27 @@ async def toggle_document(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"切换状态失败: {e}")
 
+@router.delete("/notes/{document_id}")
+async def delete_own_note(
+    document_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """学生删除「我的笔记」（仅限 owner 本人；公共资料走管理员删除端点）。"""
+    try:
+        service = get_knowledge_service()
+        doc = await service.get_document(document_id)
+        if not doc:
+            raise HTTPException(status_code=404, detail="笔记不存在")
+        if doc.get("owner_id") != current_user.get("user_id", ""):
+            raise HTTPException(status_code=403, detail="只能删除自己的笔记")
+        ok = await service.delete_document(document_id)
+        return {"ok": bool(ok)}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"删除失败: {e}")
+
+
 @router.post("/documents/batch-delete")
 async def batch_delete_documents(
     body: DocumentIdsRequest,
@@ -402,6 +439,18 @@ async def get_statistics(
         raise HTTPException(status_code=500, detail=f"获取统计失败: {e}")
 
 
+async def _ensure_readable(request: Request, document_id: str, current_user: dict) -> None:
+    """读类端点的数据隔离校验：管理员全量可读；其他用户可读「公共资料 + 本人笔记」。"""
+    doc = await get_knowledge_service().get_document(document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    if current_user.get("role") == "admin":
+        return
+    if doc.get("owner_id", "public") not in ("public", current_user.get("user_id", "")):
+        # 不区分"不存在"与"无权限"，避免枚举攻击
+        raise HTTPException(status_code=404, detail="文档不存在")
+
+
 PRESET_SUB_CATEGORIES: dict[str, list[str]] = {
     "政治": ["马原", "毛概", "史纲", "思修", "时政"],
     "英语": ["词汇", "语法", "阅读", "写作", "真题"],
@@ -438,17 +487,20 @@ async def get_categories(
 
 @router.post("/upload")
 async def upload_document(
+    request: Request,
     file: UploadFile = File(...),
     category: str = Form("general"),
     sub_category: str = Form(""),
-    _admin: dict = Depends(require_admin),
+    current_user: dict = Depends(get_current_user),
 ):
     """上传文件到知识库（支持二级分类）。
 
     注意：category/sub_category 从 multipart 表单读取（前端 FormData 字段），
     不能使用 Query，否则前端提交的分类会被忽略而回退默认 general。
     """
-    result = await _ingest_uploaded_file(file, category, sub_category)
+    # 管理员上传 → 公共资料库；学生上传 → 个人笔记（owner 隔离）
+    owner_id = "public" if current_user.get("role") == "admin" else current_user.get("user_id", "")
+    result = await _ingest_uploaded_file(file, category, sub_category, owner_id=owner_id)
     if result["status"] == "failed":
         raise HTTPException(status_code=400, detail=result["error"])
     # 入库后自动质检（fire-and-forget，不阻塞上传响应；失败静默）
@@ -463,18 +515,20 @@ async def upload_document(
 
 @router.post("/upload-batch")
 async def upload_batch(
+    request: Request,
     files: list[UploadFile] = File(...),
     category: str = Form("general"),
     sub_category: str = Form(""),
-    _admin: dict = Depends(require_admin),
+    current_user: dict = Depends(get_current_user),
 ):
     """批量上传文件到知识库（支持二级分类）。"""
+    owner_id = "public" if current_user.get("role") == "admin" else current_user.get("user_id", "")
     try:
         semaphore = asyncio.Semaphore(4)
 
         async def _run(file: UploadFile) -> dict:
             async with semaphore:
-                return await _ingest_uploaded_file(file, category, sub_category)
+                return await _ingest_uploaded_file(file, category, sub_category, owner_id=owner_id)
 
         results = await asyncio.gather(*(_run(f) for f in files))
         success_count = sum(1 for r in results if r["status"] == "success")
@@ -518,11 +572,13 @@ async def ingest_directory(
 
 @router.get("/documents/{document_id}/file-preview")
 async def file_preview(
+    request: Request,
     document_id: str,
     _user: dict = Depends(get_current_user_flexible),
 ):
-    """返回通用文件预览信息：前端按 preview_strategy 渲染（iframe/text/download）。普通用户不可见真题。"""
+    """返回通用文件预览信息：前端按 preview_strategy 渲染（iframe/text/download）。数据隔离：公共+本人。"""
     try:
+        await _ensure_readable(request, document_id, _user)
         service = get_knowledge_service()
         doc = await service.get_document(document_id, visible_only=_user.get("role") != "admin")
         if not doc:
@@ -550,20 +606,23 @@ async def file_preview(
 
 @router.get("/documents/{document_id}/pdf-preview")
 async def pdf_preview(
+    request: Request,
     document_id: str,
     _user: dict = Depends(get_current_user_flexible),
 ):
     """【兼容别名】旧前端调用，内部转发到 file-preview。"""
-    return await file_preview(document_id, _user)
+    return await file_preview(request, document_id, _user)
 
 
 @router.get("/documents/{document_id}/download")
 async def download_document(
+    request: Request,
     document_id: str,
     _user: dict = Depends(get_current_user_flexible),
 ):
-    """下载知识库源文件。普通用户不可下载 user_visible=False 的文档（真题）。"""
+    """下载知识库源文件。数据隔离：仅公共资料与本人笔记可下载。"""
     try:
+        await _ensure_readable(request, document_id, _user)
         service = get_knowledge_service()
         doc = await service.get_document(document_id, visible_only=_user.get("role") != "admin")
         if not doc:

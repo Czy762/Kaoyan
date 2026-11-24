@@ -24,11 +24,15 @@ class KnowledgeRetrievalAdapter:
         self._top_k = top_k
 
     async def retrieve(
-        self, *, query: str, limit: int | None = None, document_id: str | None = None, category: str | None = None
+        self, *, query: str, limit: int | None = None, document_id: str | None = None,
+        category: str | None = None, owner_id: str | None = None
     ) -> list[dict]:
         top_k = limit or self._top_k
         try:
-            hits = await self._service.search(query=query, top_k=top_k, category=category, document_id=document_id)
+            hits = await self._service.search(
+                query=query, top_k=top_k, category=category,
+                document_id=document_id, owner_id=owner_id,
+            )
         except Exception as exc:
             logger.warning("知识库检索失败: %s", exc)
             return []

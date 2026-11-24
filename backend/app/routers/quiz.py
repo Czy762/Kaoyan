@@ -30,7 +30,7 @@ def _next_review_at(review_count: int):
     return utcnow() + timedelta(days=_FIRST_REVIEW_DAYS * (review_count + 1))
 
 
-async def _generate_via_agent(services: Any, body: dict) -> dict[str, Any]:
+async def _generate_via_agent(services: Any, body: dict, owner_id: str | None = None) -> dict[str, Any]:
     client = getattr(services, "model_client", None)
     if client is None:
         raise QuizGenerationError("LLM 客户端不可用")
@@ -41,6 +41,7 @@ async def _generate_via_agent(services: Any, body: dict) -> dict[str, Any]:
         difficulty=max(1, min(int(body.get("difficulty", 2) or 2), 3)),
         count=max(1, min(int(body.get("count", 5) or 5), 10)),
         types=body.get("types") or ["single", "judge"],
+        owner_id=owner_id,
     )
 
 
@@ -95,7 +96,7 @@ async def generate_quiz(
     warnings: list[str] = []
     source = "ai"
     try:
-        generated = await _generate_via_agent(services, body)
+        generated = await _generate_via_agent(services, body, owner_id=_current_user.get("user_id", ""))
     except QuizGenerationError as exc:
         logger.warning("QuizAgent 降级到内置题库: %s", exc)
         warnings.append(f"智能出题不可用（{exc}），已使用内置经典题库")

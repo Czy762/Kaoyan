@@ -11,6 +11,17 @@
       </div>
     </div>
 
+    <!-- 资料范围：公共资料 / 我的笔记 -->
+    <div class="scope-tabs">
+      <button class="scope-tab" :class="{ active: docScope === 'public' }" @click="switchScope('public')">
+        公共资料
+      </button>
+      <button class="scope-tab" :class="{ active: docScope === 'mine' }" @click="switchScope('mine')">
+        我的笔记
+      </button>
+      <span class="scope-hint">{{ docScope === 'mine' ? '只有你能看到自己的笔记，提问时会与公共资料一起检索' : '管理员上传的真题与讲义，所有同学可见' }}</span>
+    </div>
+
     <!-- 分类标签 + 搜索（分两行） -->
     <div class="toolbar">
       <div class="category-bar">
@@ -93,13 +104,28 @@
             <template v-else-if="guide.page && guide.page > 0">
               <span>第 {{ guide.page }} 页</span>
             </template>
+            <span v-if="docScope === 'mine'" class="note-owner">我的笔记</span>
+            <button v-if="docScope === 'mine'" class="note-delete" type="button" @click.stop="deleteNote(guide)">
+              <el-icon :size="12"><Delete /></el-icon>删除
+            </button>
           </div>
         </div>
       </div>
     </div>
 
+    <!-- 我的笔记：上传入口 -->
+    <div v-if="docScope === 'mine'" class="note-upload-bar">
+      <input ref="noteFileInput" type="file" accept=".pdf,.docx,.doc,.txt,.md,.markdown" style="display:none" @change="onNoteFileChosen" />
+      <el-button type="primary" :loading="noteUploading" @click="pickNoteFile">
+        <el-icon><Plus /></el-icon>上传我的笔记
+      </el-button>
+      <span class="note-hint">支持 PDF / Word / TXT / MD，仅自己可见</span>
+    </div>
+
     <!-- 空状态 -->
-    <EmptyState v-if="!loading && filteredGuides.length === 0" :subject="emptySubject" title="知识库暂无资料" sub="上传讲义、真题或笔记（PDF / Word / TXT / MD），助手就能基于你的资料答疑">
+    <EmptyState v-if="!loading && filteredGuides.length === 0" :subject="emptySubject"
+      :title="docScope === 'mine' ? '还没有个人笔记' : '知识库暂无资料'"
+      :sub="docScope === 'mine' ? '点上方「上传我的笔记」，把自己整理的笔记喂给助手，提问时会与公共资料一起检索' : '上传讲义、真题或笔记（PDF / Word / TXT / MD），助手就能基于你的资料答疑'">
       <el-button v-if="isAdmin" type="primary" plain @click="router.push('/admin/knowledge-hub')">去上传资料</el-button>
       <el-button v-else type="primary" plain @click="router.push('/front/chat')">去问答大厅提问</el-button>
     </EmptyState>
@@ -161,8 +187,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { Document, Search } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Document, Search, Plus, Delete } from '@element-plus/icons-vue'
 import { knowledgeApi } from '@/api/knowledge'
 import { useUserStore } from '@/pinia/userStore'
 
@@ -391,6 +417,55 @@ const applyToChat = () => {
   }
 }
 
+// ---------- 资料范围：公共资料 / 我的笔记 ----------
+const docScope = ref('public')
+const noteUploading = ref(false)
+const noteFileInput = ref(null)
+
+function switchScope(scope) {
+  if (docScope.value === scope) return
+  docScope.value = scope
+  loadGuides(true)
+}
+
+// 学生上传个人笔记（管理员在此 tab 上传即为公共资料，与后端 owner 规则一致）
+function pickNoteFile() {
+  noteFileInput.value?.click()
+}
+
+async function onNoteFileChosen(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  const category = selectedCategories.value[0] || 'general'
+  noteUploading.value = true
+  try {
+    const fd = new FormData()
+    fd.append('file', file)
+    fd.append('category', ['政治', '英语', '数学', '专业课'].includes(category) ? category : 'general')
+    const res = await knowledgeApi.uploadSingle(fd)
+    ElMessage.success(`《${res.document?.guide_name || file.name}》已存入我的笔记，提问时会自动检索`)
+    await loadGuides(true)
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || '上传失败，请重试')
+  } finally {
+    noteUploading.value = false
+  }
+}
+
+async function deleteNote(g) {
+  try {
+    await ElMessageBox.confirm(`确定删除笔记《${g.guide_name}》吗？删除后不可恢复。`, '删除笔记', { type: 'warning' })
+  } catch { return }
+  try {
+    await knowledgeApi.deleteNote(g.document_id)
+    ElMessage.success('笔记已删除')
+    await loadGuides(true)
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || '删除失败')
+  }
+}
+
 const loadGuides = async (reset = true) => {
   if (reset) {
     page.value = 1
@@ -402,7 +477,7 @@ const loadGuides = async (reset = true) => {
     loadingMore.value = true
   }
   try {
-    const params = { page: page.value, page_size: pageSize }
+    const params = { page: page.value, page_size: pageSize, scope: docScope.value }
     if (selectedCategories.value.length) {
       params.category = selectedCategories.value.join(',')
     }
@@ -552,6 +627,66 @@ onUnmounted(() => {
   gap: 20px;
   min-height: 200px;
 }
+
+/* 资料范围 tab */
+.scope-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.scope-tab {
+  padding: 7px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-text-regular);
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: all var(--motion-fast) var(--ease-standard);
+}
+.scope-tab:hover { border-color: var(--color-primary-200); }
+.scope-tab.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-inverse);
+}
+.scope-hint {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.note-upload-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+  border: 1px dashed var(--color-primary-200);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-50);
+}
+.note-hint { font-size: 12px; color: var(--color-text-muted); }
+.note-owner {
+  padding: 1px 8px;
+  border: 1px solid var(--color-primary-200);
+  border-radius: var(--radius-pill);
+  color: var(--color-primary-700);
+  font-size: 11px;
+}
+.note-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.note-delete:hover { color: var(--red-deep); }
 
 /* 骨架卡 */
 .skel-card { pointer-events: none; }

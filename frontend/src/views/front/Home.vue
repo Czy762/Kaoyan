@@ -67,11 +67,47 @@
         <span class="stat-card-value stat-value--warn">{{ reviewCount }}<small>道</small></span>
         <span class="stat-card-sub">未掌握 + 复习中</span>
       </button>
-      <button class="stat-card" @click="router.push('/front/study-plan')">
-        <span class="stat-card-label">备考进度</span>
-        <span class="stat-card-value">{{ latestPlan ? latestPlan.progress : 0 }}<small>%</small></span>
-        <span class="stat-card-sub">{{ latestPlan ? latestPlan.title : '尚未制定计划' }}</span>
+      <button class="stat-card" @click="router.push('/front/exercise')">
+        <span class="stat-card-label">今日待办</span>
+        <span class="stat-card-value">{{ todoLeft }}<small>项</small></span>
+        <span class="stat-card-sub">错题 {{ reviewCount }} · 计划 {{ planUndone }}</span>
       </button>
+    </section>
+
+    <!-- 今日待办：把复习 / 计划 / 自测串成每天打开就能学的入口 -->
+    <section class="today-section" aria-labelledby="today-title">
+      <div class="section-header">
+        <div>
+          <h2 id="today-title">今日待办</h2>
+          <p>每天三件事：清错题、推计划、练一练。</p>
+        </div>
+      </div>
+      <div class="todo-grid">
+        <button class="todo-card" :class="todoClasses(reviewCount)" @click="router.push('/front/exercise')">
+          <span class="todo-icon"><el-icon><RefreshLeft /></el-icon></span>
+          <span class="todo-copy">
+            <strong>{{ reviewCount > 0 ? `复习 ${reviewCount} 道错题` : '错题已清完 ✓' }}</strong>
+            <span>{{ reviewCount > 0 ? '未掌握与复习中的题在等你' : '保持节奏，答错的题会自动进复习队列' }}</span>
+          </span>
+          <el-icon class="todo-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+        </button>
+        <button class="todo-card" :class="todoClasses(planUndone)" @click="router.push('/front/study-plan')">
+          <span class="todo-icon"><el-icon><Calendar /></el-icon></span>
+          <span class="todo-copy">
+            <strong>{{ planTodoText }}</strong>
+            <span>{{ planTodoSub }}</span>
+          </span>
+          <el-icon class="todo-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+        </button>
+        <button class="todo-card" :class="todoClasses(null)" @click="router.push('/front/exercise?tab=practice')">
+          <span class="todo-icon"><el-icon><MagicStick /></el-icon></span>
+          <span class="todo-copy">
+            <strong>AI 出题练 5 道</strong>
+            <span>基于你的知识库现场出题，答错自动进错题本</span>
+          </span>
+          <el-icon class="todo-arrow" aria-hidden="true"><ArrowRight /></el-icon>
+        </button>
+      </div>
     </section>
 
     <section class="planning-section" aria-labelledby="planning-title">
@@ -141,6 +177,7 @@ import {
 import studyPlanApi from '@/api/studyPlan'
 import wrongBookApi from '@/api/wrongBook'
 import { knowledgeApi } from '@/api/knowledge'
+import { RefreshLeft, MagicStick } from '@element-plus/icons-vue'
 
 const router = useRouter()
 
@@ -158,11 +195,34 @@ const countdown = computed(() => {
   return { days, targetLabel: `目标日 ${target.getFullYear()}-12-26` }
 })
 
+// 今日待办剩余项数（错题 + 计划未完成任务）
+const todoLeft = computed(() => reviewCount.value + planUndone.value)
+
 // 圆环：2π×r ≈ 414.7，展示一年备考周期内已流逝比例
 const ringDash = computed(() => {
   const ratio = Math.min(1, Math.max(0.02, 1 - countdown.value.days / 365))
   return `${(ratio * 414.7).toFixed(1)} 414.7`
 })
+
+// ---------- 今日待办 ----------
+// 计划未完成任务数
+const planUndone = computed(() => {
+  const tasks = latestPlan.value?.tasks || []
+  return tasks.filter(t => !t.done).length
+})
+
+const planTodoText = computed(() => {
+  if (!latestPlan.value) return '制定学习计划'
+  return planUndone.value > 0 ? `推进计划：还剩 ${planUndone.value} 项任务` : '计划任务全部完成 ✓'
+})
+
+const planTodoSub = computed(() => {
+  if (!latestPlan.value) return '选好目标院校和每日时长，让助手排一个'
+  return latestPlan.value.title || '基础 → 强化 → 冲刺'
+})
+
+// 待办完成态样式：数值为 0 视为完成（第三张引导卡恒为待办）
+const todoClasses = (count) => (count === 0 ? 'todo-done' : '')
 
 const phaseStats = computed(() => {
   const tasks = latestPlan.value?.tasks || []
@@ -372,6 +432,51 @@ const features = [
 }
 
 .planning-section, .recent-section { margin-top: var(--space-8); }
+
+/* 今日待办：三张横条卡，完成态变绿勾 */
+.today-section { margin-top: var(--space-8); }
+.todo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-4);
+}
+.todo-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
+}
+.todo-card:hover { border-color: var(--color-primary-200); transform: translateY(-1px); }
+.todo-card:active { transform: scale(0.99); }
+.todo-icon {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--red-soft);
+  border: 1px solid var(--red-line);
+  color: var(--red-deep);
+  font-size: 20px;
+}
+.todo-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.todo-copy strong { color: var(--color-text-primary); font-size: 14.5px; font-weight: var(--weight-semibold); }
+.todo-copy span:not(.todo-icon) { color: var(--color-text-secondary); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-arrow { color: var(--color-text-muted); flex: 0 0 auto; }
+.todo-card.todo-done { border-color: var(--green-line, #BFD8C2); background: var(--green-soft, #F0F7F1); }
+.todo-card.todo-done .todo-icon {
+  background: var(--green-soft, #F0F7F1);
+  border-color: var(--green-line, #BFD8C2);
+  color: var(--green-deep, #2F6B3C);
+}
+.todo-card.todo-done .todo-copy strong { color: var(--green-deep, #2F6B3C); }
 
 /* 备考数据条：四格横向仪表条，用竖发丝线分隔，不再做成四张独立卡片 */
 .stat-strip {

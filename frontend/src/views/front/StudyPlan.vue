@@ -6,8 +6,11 @@
         <span class="page-seal" aria-hidden="true">划</span>
         <div>
           <h2>学习计划</h2>
-          <p>备考按「基础 → 强化 → 冲刺」三阶段推进，用下方表单一键生成并保存你的个性化计划。</p>
+          <p>备考按「基础 → 强化 → 冲刺」三阶段推进，点「生成计划」一键创建个性化任务清单。</p>
         </div>
+        <el-button type="primary" plain class="gen-trigger" @click="genDrawerVisible = true">
+          <el-icon><MagicStick /></el-icon>生成计划
+        </el-button>
       </div>
     </div>
 
@@ -24,57 +27,6 @@
           <li v-for="item in phase.items" :key="item">{{ item }}</li>
         </ul>
       </article>
-    </section>
-
-    <!-- 生成计划 -->
-    <section class="generate-section" aria-labelledby="generate-title">
-      <div class="section-header">
-        <div>
-          <h2 id="generate-title">生成我的计划</h2>
-          <p>选择科目、每日时长与各阶段月数，助手按规则生成可执行任务清单。</p>
-        </div>
-      </div>
-      <el-form :model="form" label-position="top" class="gen-form">
-        <el-form-item label="覆盖科目">
-          <el-checkbox-group v-model="form.subjects">
-            <el-checkbox v-for="s in subjects" :key="s" :value="s" :label="s" />
-          </el-checkbox-group>
-        </el-form-item>
-        <div class="gen-grid">
-          <el-form-item label="每日学习时长（小时）">
-            <el-input-number v-model="form.dailyHours" :min="1" :max="16" :step="1" />
-          </el-form-item>
-          <el-form-item v-for="phase in phases" :key="phase.name" :label="`${phase.name}阶段（月）`">
-            <el-input-number v-model="form.phaseMonths[phase.name]" :min="1" :max="12" :step="1" />
-          </el-form-item>
-        </div>
-        <el-form-item>
-          <el-button type="primary" :loading="generating" @click="generate">
-            <el-icon><MagicStick /></el-icon>生成计划
-          </el-button>
-        </el-form-item>
-      </el-form>
-
-      <!-- 预览 -->
-      <template v-if="preview">
-        <el-divider content-position="left">计划预览（共 {{ preview.tasks.length }} 项任务）</el-divider>
-        <div v-for="phase in phases" :key="phase.name" class="preview-phase">
-          <h4>{{ phase.name }}阶段 · {{ phaseMonthsLabel(phase.name) }}</h4>
-          <el-checkbox-group v-model="previewDoneKeys" class="preview-tasks">
-            <el-checkbox
-              v-for="task in tasksOfPhase(phase.name)"
-              :key="task.key"
-              :value="task.key"
-            >
-              <span class="task-text"><b>{{ task.subject }}</b> · {{ task.task }}</span>
-            </el-checkbox>
-          </el-checkbox-group>
-        </div>
-        <div class="preview-actions">
-          <el-input v-model="planTitle" placeholder="计划名称（默认：我的备考计划）" class="title-input" />
-          <el-button type="primary" :loading="saving" @click="savePlan">保存这份计划</el-button>
-        </div>
-      </template>
     </section>
 
     <!-- 我的计划 -->
@@ -132,6 +84,59 @@
         </div>
       </article>
     </section>
+
+    <!-- 生成计划抽屉：表单与预览收纳，列表优先 -->
+    <el-drawer
+      v-model="genDrawerVisible"
+      title="生成我的计划"
+      direction="rtl"
+      size="460px"
+      append-to-body
+    >
+      <div class="gen-drawer-body">
+      <el-form :model="form" label-position="top" class="gen-form">
+        <el-form-item label="覆盖科目">
+          <el-checkbox-group v-model="form.subjects">
+            <el-checkbox v-for="s in subjects" :key="s" :value="s" :label="s" />
+          </el-checkbox-group>
+        </el-form-item>
+        <div class="gen-grid">
+          <el-form-item label="每日学习时长（小时）">
+            <el-input-number v-model="form.dailyHours" :min="1" :max="16" :step="1" />
+          </el-form-item>
+          <el-form-item v-for="phase in phases" :key="phase.name" :label="`${phase.name}阶段（月）`">
+            <el-input-number v-model="form.phaseMonths[phase.name]" :min="1" :max="12" :step="1" />
+          </el-form-item>
+        </div>
+        <el-form-item>
+          <el-button type="primary" :loading="generating" @click="generate">
+            <el-icon><MagicStick /></el-icon>生成计划
+          </el-button>
+        </el-form-item>
+      </el-form>
+
+      <!-- 预览 -->
+      <template v-if="preview">
+        <el-divider content-position="left">计划预览（共 {{ preview.tasks.length }} 项任务）</el-divider>
+        <div v-for="phase in phases" :key="phase.name" class="preview-phase">
+          <h4>{{ phase.name }}阶段 · {{ phaseMonthsLabel(phase.name) }}</h4>
+          <el-checkbox-group v-model="previewDoneKeys" class="preview-tasks">
+            <el-checkbox
+              v-for="task in tasksOfPhase(phase.name)"
+              :key="task.key"
+              :value="task.key"
+            >
+              <span class="task-text"><b>{{ task.subject }}</b> · {{ task.task }}</span>
+            </el-checkbox>
+          </el-checkbox-group>
+        </div>
+        <div class="preview-actions">
+          <el-input v-model="planTitle" placeholder="计划名称（默认：我的备考计划）" class="title-input" />
+          <el-button type="primary" :loading="saving" @click="savePlan">保存这份计划</el-button>
+        </div>
+      </template>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -160,6 +165,7 @@ const previewDoneKeys = ref([])
 const planTitle = ref('')
 
 const savedPlans = ref([])
+const genDrawerVisible = ref(false)
 const plansLoading = ref(false)
 const expanded = ref('')
 
@@ -202,6 +208,7 @@ async function savePlan() {
     savedPlans.value.unshift(res)
     preview.value = null
     planTitle.value = ''
+    genDrawerVisible.value = false
     ElMessage.success('计划已保存')
   } catch {
     ElMessage.error('保存失败，请重试')
@@ -275,6 +282,19 @@ onMounted(loadPlans)
 
 <style scoped lang="scss">
 .plan-page { max-width: none; }
+
+/* 生成计划触发按钮（页头右侧） */
+.gen-trigger { margin-left: auto; }
+
+.gen-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 16px;
+}
+.gen-drawer-body .preview-phase {
+  margin-top: var(--space-3);
+}
 .page-header { margin-bottom: var(--space-6); }
 .page-title-row { display: flex; align-items: center; gap: 14px; }
 .page-seal {

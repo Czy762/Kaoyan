@@ -76,7 +76,13 @@
         style="margin-top: 16px;"
         :header-cell-style="{ background: 'var(--color-surface-muted)', color: 'var(--color-text-regular)' }"
       >
-        <el-table-column prop="id" label="ID" width="70" align="center" />
+        <el-table-column prop="id" label="ID" width="86" align="center">
+          <template #default="{ row }">
+            <el-tooltip :content="row.id" placement="top" :show-after="300">
+              <span class="id-cell">{{ shortId(row.id) }}</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column prop="level" label="级别" width="100" align="center">
           <template #default="{ row }">
             <el-tag :type="levelType[row.level]" effect="dark" size="small">
@@ -165,6 +171,11 @@ const levelType = {
 function levelLabel(level) {
   const map = { info: 'INFO', warning: 'WARN', error: 'ERROR' }
   return map[level] || (level ? level.toUpperCase() : '-')
+}
+
+function shortId(id) {
+  if (!id) return '-'
+  return id.length > 10 ? id.slice(0, 10) + '…' : id
 }
 
 function categoryLabel(cat) {
@@ -330,7 +341,20 @@ onMounted(() => {
     font-variant-numeric: tabular-nums;
   }
 
-  .detail-cell {
+  .id-cell {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--color-text-muted);
+  display: inline-block;
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: default;
+}
+
+.detail-cell {
     font-size: 12px;
     color: var(--color-text-secondary);
   }

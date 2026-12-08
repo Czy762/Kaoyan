@@ -34,7 +34,7 @@ Thumbs.db
 **/__pycache__/
 *.pyc
 
-# --- 智能体工作区 / 临时诊断产物（不入库）---
+# --- 锟斤拷锟斤拷锟藉工锟斤拷锟斤拷 / 锟斤拷时锟斤拷喜锟斤拷铮拷锟斤拷锟解）---
 .agnes/
 .doc_extract/
 .preview/
@@ -45,3 +45,6 @@ docs/legacy/
 scripts/check_categories.js
 backend/scripts/_diag_search.py
 backend/scripts/_fetch_doc_ids.py
+# --- 鏈湴澶囦唤涓庣紦瀛橈紙涓嶄笂浼狅級---
+backups/
+.pnpm-store/

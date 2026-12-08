@@ -6,7 +6,7 @@
 
 ## 考研数据导入（阶段 1）
 
-仓库已内置 4 科示例讲义（`data/kaoyan/数学 / 英语 / 政治 / 专业课`），可直接导入体验；也可把你的考研资料放进 `data/kaoyan/<科目>/`（支持 PDF / Word / TXT / Markdown），然后在 backend 容器内执行：
+讲义数据不在仓库中（`data/` 已被 .gitignore 排除，避免大文件与资料版权问题）。把你的考研资料放进 `data/kaoyan/<科目>/`（支持 PDF / Word / TXT / Markdown），然后在 backend 容器内执行：
 
 ```powershell
 docker compose exec backend python /app/scripts/ingest_kaoyan_knowledge.py

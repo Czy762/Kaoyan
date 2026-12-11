@@ -638,7 +638,9 @@ async def _citations_from_evidence(mongo: Any, evidence: list[Any], visible_only
             if visible_only and not doc.get("user_visible", True):
                 continue
             source_file = doc.get("source_file", "")
-            page = max(int(item.page or 0), 1)
+            # page=0 表示该文档没有页码信息（批量导入的考点文本）；不要伪造成第 1 页，
+            # 前端据此决定是否显示 pN 徽标。PDF 锚点仍需要 >=1 的页码。
+            page = int(item.page or 0)
             canonical_doc_id = doc.get("document_id", doc_id)
             citations.append({
                 "document_id": canonical_doc_id,
@@ -649,7 +651,7 @@ async def _citations_from_evidence(mongo: Any, evidence: list[Any], visible_only
                 "category": item.category or doc.get("category", ""),
                 "sub_category": doc.get("sub_category", ""),
                 "preview_url": f"/api/knowledge/documents/{canonical_doc_id}/file-preview",
-                "file_url": f"/uploads/knowledge/{source_file}#page={page}" if source_file else "",
+                "file_url": f"/uploads/knowledge/{source_file}#page={max(page, 1)}" if source_file else "",
             })
     except Exception as exc:
         logger.warning("citations 组装失败（不影响回答）: %s", exc)

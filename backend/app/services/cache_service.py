@@ -128,5 +128,30 @@ class CacheService:
         except Exception as e:
             logger.error(f"Failed to blacklist token: {e}")
 
+    async def mark_password_changed(self, user_id: str) -> None:
+        """记录改密时间，用于让该用户此前签发的 token 立即失效。
+
+        TTL 取 token 有效期：超过这个时间的旧 token 自身也已过期，无需再记。
+        """
+        if not self._connected or not self._client:
+            return
+        try:
+            import time
+
+            ttl = max(int(settings.ACCESS_TOKEN_EXPIRE_MINUTES), 1) * 60
+            self._client.setex(f"pwdchg:{user_id}", ttl, str(int(time.time())))
+        except Exception as e:
+            logger.error(f"Failed to mark password changed: {e}")
+
+    async def get_password_changed(self, user_id: str) -> int | None:
+        """返回该用户最近一次改密的 unix 时间戳；无记录返回 None。"""
+        if not self._connected or not self._client:
+            return None
+        try:
+            value = self._client.get(f"pwdchg:{user_id}")
+            return int(value) if value else None
+        except Exception:
+            return None
+
 # Global cache instance
 cache = CacheService()

@@ -29,6 +29,9 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('token')
     localStorage.removeItem('userInfo')
     localStorage.removeItem('isAdmin')
+    // authStore 也写 role/user 两个键，一并清掉，避免退出后残留管理员身份
+    localStorage.removeItem('role')
+    localStorage.removeItem('user')
   }
 
   // 计算属性：是否已登录

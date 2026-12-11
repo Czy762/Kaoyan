@@ -16,6 +16,16 @@ export default {
   getAuditLogs(params) {
     return request.get('/admin/audit-logs', { params })
   },
+  // ---------- 忘记密码：重置申请 ----------
+  getPasswordResets(params) {
+    return request.get('/admin/password-resets', { params })
+  },
+  issuePasswordResetCode(requestId) {
+    return request.post(`/admin/password-resets/${requestId}/issue`)
+  },
+  rejectPasswordReset(requestId) {
+    return request.post(`/admin/password-resets/${requestId}/reject`)
+  },
   getPerformanceMetrics() {
     return request.get('/admin/performance/metrics')
   },

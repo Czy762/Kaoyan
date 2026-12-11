@@ -61,6 +61,8 @@
       <div class="login-footer">
         <span>没有账号？</span>
         <a class="register-link" @click="showRegister = true">立即注册</a>
+        <span class="footer-sep">·</span>
+        <a class="forgot-link" @click="openForgot">忘记密码？</a>
       </div>
     </div>
     </div>
@@ -83,6 +85,59 @@
         <el-button type="primary" :loading="registerLoading" @click="handleRegister">注册</el-button>
       </template>
     </el-dialog>
+
+    <!-- 忘记密码：提交申请 → 凭管理员发放的一次性重置码改密 -->
+    <el-dialog v-model="showForgot" title="找回密码" width="460px" destroy-on-close
+               class="forgot-dialog" @closed="resetForgot">
+      <el-alert class="forgot-alert" type="info" :closable="false" show-icon
+        title="本站未接入邮件/短信服务：提交申请后请联系管理员核对身份，管理员会给你一个一次性重置码。" />
+      <el-tabs v-model="forgotTab" class="forgot-tabs">
+        <el-tab-pane label="① 提交申请" name="apply">
+          <el-form ref="forgotApplyRef" :model="applyForm" :rules="applyRules" label-position="top">
+            <el-form-item label="账号" prop="username">
+              <el-input v-model="applyForm.username" size="large" placeholder="请输入需要找回的账号" clearable />
+            </el-form-item>
+            <el-form-item label="联系方式（选填）">
+              <el-input v-model="applyForm.contact" size="large" placeholder="微信 / 手机号，方便管理员联系你" />
+            </el-form-item>
+            <el-form-item label="补充说明（选填）">
+              <el-input v-model="applyForm.note" type="textarea" :rows="2" maxlength="300" show-word-limit
+                        placeholder="例如注册时填写的姓名、大致注册时间，便于核对身份" />
+            </el-form-item>
+          </el-form>
+          <div v-if="applyMessage" class="forgot-done">
+            <el-icon><CircleCheck /></el-icon>
+            <span>{{ applyMessage }}</span>
+          </div>
+          <a v-if="applyMessage" class="forgot-next" @click="forgotTab = 'confirm'">已拿到重置码，去设置新密码 →</a>
+        </el-tab-pane>
+        <el-tab-pane label="② 用码重置" name="confirm">
+          <el-form ref="forgotConfirmRef" :model="confirmForm" :rules="confirmRules" label-position="top">
+            <el-form-item label="账号" prop="username">
+              <el-input v-model="confirmForm.username" size="large" placeholder="请输入账号" clearable />
+            </el-form-item>
+            <el-form-item label="重置码" prop="code">
+              <el-input v-model="confirmForm.code" size="large" maxlength="8" placeholder="8 位重置码（不区分大小写）"
+                        class="code-input" @input="confirmForm.code = String(confirmForm.code || '').toUpperCase()" />
+            </el-form-item>
+            <el-form-item label="新密码" prop="new_password">
+              <el-input v-model="confirmForm.new_password" type="password" size="large" show-password
+                        placeholder="至少 6 位，需同时包含字母和数字" />
+            </el-form-item>
+            <el-form-item label="确认新密码" prop="confirm_password">
+              <el-input v-model="confirmForm.confirm_password" type="password" size="large" show-password
+                        placeholder="再次输入新密码" />
+            </el-form-item>
+          </el-form>
+        </el-tab-pane>
+      </el-tabs>
+      <template #footer>
+        <el-button @click="showForgot = false">取消</el-button>
+        <el-button type="primary" :loading="forgotLoading" @click="submitForgot">
+          {{ forgotTab === 'apply' ? (applyMessage ? '再次提交' : '提交申请') : '重置密码' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -91,8 +146,9 @@ import { ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useUserStore } from '@/pinia/userStore'
+import { authAPI } from '@/api/modules'
 import { ElMessage } from 'element-plus'
-import { User, Lock, Loading, Document, Camera, Aim } from '@element-plus/icons-vue'
+import { User, Lock, Loading, Document, Camera, Aim, CircleCheck } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -128,6 +184,113 @@ const registerRules = {
   ]
 }
 
+// ---------- 忘记密码：提交申请 → 用一次性重置码改密 ----------
+const showForgot = ref(false)
+const forgotTab = ref('apply')
+const forgotLoading = ref(false)
+const applyMessage = ref('')
+const forgotApplyRef = ref(null)
+const forgotConfirmRef = ref(null)
+
+const applyForm = reactive({ username: '', contact: '', note: '' })
+const applyRules = {
+  username: [
+    { required: true, message: '请输入账号', trigger: 'blur' },
+    { max: 64, message: '账号最多 64 个字符', trigger: 'blur' }
+  ]
+}
+
+const confirmForm = reactive({ username: '', code: '', new_password: '', confirm_password: '' })
+const confirmRules = {
+  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
+  code: [
+    { required: true, message: '请输入管理员发放的重置码', trigger: 'blur' },
+    { min: 6, max: 12, message: '重置码为 8 位字符', trigger: 'blur' }
+  ],
+  new_password: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 128, message: '长度在 6 到 128 个字符', trigger: 'blur' },
+    {
+      validator: (_rule, value, cb) => (
+        /[A-Za-z]/.test(value || '') && /\d/.test(value || '')
+          ? cb()
+          : cb(new Error('需同时包含字母和数字'))
+      ),
+      trigger: 'blur'
+    }
+  ],
+  confirm_password: [
+    { required: true, message: '请再次输入新密码', trigger: 'blur' },
+    {
+      validator: (_rule, value, cb) => (
+        value === confirmForm.new_password ? cb() : cb(new Error('两次输入不一致'))
+      ),
+      trigger: 'blur'
+    }
+  ]
+}
+
+function openForgot() {
+  // 登录框里已经填了账号，直接带过去，少打一遍
+  const typed = (form.username || '').trim()
+  if (typed) {
+    applyForm.username = typed
+    confirmForm.username = typed
+  }
+  showForgot.value = true
+}
+
+function resetForgot() {
+  forgotTab.value = 'apply'
+  applyMessage.value = ''
+  applyForm.contact = ''
+  applyForm.note = ''
+  confirmForm.code = ''
+  confirmForm.new_password = ''
+  confirmForm.confirm_password = ''
+}
+
+async function submitForgot() {
+  if (forgotTab.value === 'apply') {
+    const valid = await forgotApplyRef.value?.validate().catch(() => false)
+    if (!valid) return
+    forgotLoading.value = true
+    try {
+      const res = await authAPI.requestPasswordReset({
+        username: applyForm.username.trim(),
+        contact: applyForm.contact,
+        note: applyForm.note
+      })
+      applyMessage.value = res.message || '申请已提交'
+      ElMessage.success(res.duplicated ? '已有待处理的申请，请勿重复提交' : '申请已提交')
+    } catch (e) {
+      ElMessage.error(e.response?.data?.detail || '提交失败，请稍后再试')
+    } finally {
+      forgotLoading.value = false
+    }
+    return
+  }
+
+  const valid = await forgotConfirmRef.value?.validate().catch(() => false)
+  if (!valid) return
+  forgotLoading.value = true
+  try {
+    const res = await authAPI.confirmPasswordReset({
+      username: confirmForm.username.trim(),
+      code: confirmForm.code.trim(),
+      new_password: confirmForm.new_password
+    })
+    ElMessage.success(res.message || '密码已重置，请用新密码登录')
+    form.username = confirmForm.username.trim()
+    form.password = ''
+    showForgot.value = false
+  } catch (e) {
+    ElMessage.error(e.response?.data?.detail || '重置失败，请检查重置码')
+  } finally {
+    forgotLoading.value = false
+  }
+}
+
 async function handleLogin() {
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
@@ -148,13 +311,14 @@ async function handleLogin() {
     }, res.role === 'admin')
     ElMessage.success(`欢迎回来，${userStore.displayName}！`)
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    if (redirect) {
-      router.push(redirect)
-    } else if (res.role === 'admin') {
-      router.push('/admin/dashboard')
-    } else {
-      router.push('/front/home')
-    }
+    const homePath = res.role === 'admin' ? '/admin/dashboard' : '/front/home'
+    // redirect 只在"角色与目标区一致"时才采用：
+    // 直接打开站点时守卫会先生成 redirect=/front/home，管理员若照此跳转就被塞进学生端，
+    // 看不到后台入口。管理员只认 /admin 前缀的 redirect，学生只认非 /admin 的。
+    const redirectAllowed = !!redirect && (res.role === 'admin'
+      ? redirect.startsWith('/admin')
+      : !redirect.startsWith('/admin'))
+    router.push(redirectAllowed ? redirect : homePath)
   } catch (e) {
     const detail = e.response?.data?.detail || '登录失败，请检查账号密码'
     ElMessage.error(detail)
@@ -454,6 +618,82 @@ async function handleRegister() {
     cursor: pointer;
     text-decoration: none;
     margin-left: 4px;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .footer-sep {
+    margin: 0 8px;
+    color: var(--color-text-tertiary, #c0c4cc);
+  }
+
+  .forgot-link {
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--color-primary);
+      text-decoration: underline;
+    }
+  }
+}
+
+// ---------- 忘记密码对话框 ----------
+.forgot-dialog {
+  :deep(.el-dialog) {
+    border-radius: 16px;
+  }
+
+  .forgot-alert {
+    margin-bottom: 8px;
+    border-radius: 10px;
+    line-height: 1.6;
+
+    :deep(.el-alert__title) {
+      font-size: 13px;
+      line-height: 1.6;
+    }
+  }
+
+  .forgot-tabs {
+    :deep(.el-tabs__item) {
+      font-size: 14px;
+    }
+  }
+
+  .code-input :deep(.el-input__inner) {
+    letter-spacing: 3px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    text-transform: uppercase;
+  }
+
+  .forgot-done {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--color-primary-bg, #f3f7f3);
+    color: var(--color-text-primary);
+    font-size: 13px;
+    line-height: 1.6;
+
+    .el-icon {
+      color: var(--color-primary);
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+  }
+
+  .forgot-next {
+    display: inline-block;
+    margin-top: 10px;
+    color: var(--color-primary);
+    font-size: 13px;
+    cursor: pointer;
 
     &:hover {
       text-decoration: underline;

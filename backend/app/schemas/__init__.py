@@ -66,6 +66,22 @@ class ResetPasswordRequest(ApiSchema):
     password: str = Field(..., min_length=6)
 
 
+class PasswordResetSubmitRequest(ApiSchema):
+    """忘记密码：提交重置申请（不需要登录）。"""
+
+    username: str = Field(..., min_length=1, max_length=64)
+    contact: str = Field(default="", max_length=128)
+    note: str = Field(default="", max_length=300)
+
+
+class PasswordResetConfirmRequest(ApiSchema):
+    """忘记密码：用管理员发放的一次性重置码设置新密码。"""
+
+    username: str = Field(..., min_length=1, max_length=64)
+    code: str = Field(..., min_length=6, max_length=12)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
 class AuditLogFilter(ApiSchema):
     level: Optional[str] = None
     category: Optional[str] = None

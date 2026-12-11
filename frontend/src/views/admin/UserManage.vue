@@ -23,6 +23,17 @@
           搜索
         </el-button>
         <el-button @click="resetSearch">重置</el-button>
+        <el-button
+          :type="pendingResets ? 'warning' : 'default'"
+          plain
+          @click="openResets"
+        >
+          <el-icon class="btn-icon"><Key /></el-icon>
+          忘记密码申请
+          <el-tag v-if="pendingResets" type="danger" size="small" effect="dark" class="reset-badge">
+            {{ pendingResets }}
+          </el-tag>
+        </el-button>
       </div>
 
       <el-table
@@ -116,6 +127,65 @@
         <el-button type="primary" @click="confirmReset">确定</el-button>
       </template>
     </el-dialog>
+
+    <!-- 忘记密码申请：核对身份后发放一次性重置码 -->
+    <el-dialog v-model="showResets" title="忘记密码申请" width="820px" class="reset-dialog">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        class="reset-alert"
+        title="用户提交申请后不会自动改密。请先核对身份（姓名 / 学号 / 联系方式），再发放重置码；码有效期 30 分钟、只能使用一次。"
+      />
+      <el-table v-loading="resetLoading" :data="resets" size="small" class="reset-table">
+        <el-table-column prop="username" label="账号" width="120" />
+        <el-table-column prop="contact" label="联系方式" width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.contact || '—' }}</template>
+        </el-table-column>
+        <el-table-column prop="note" label="说明" min-width="180" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.note || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="提交时间" width="150">
+          <template #default="{ row }">{{ formatDate(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="96">
+          <template #default="{ row }">
+            <el-tag :type="resetStatusType(row.status)" size="small">{{ resetStatusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150" fixed="right">
+          <template #default="{ row }">
+            <template v-if="row.status === 'pending' || row.status === 'issued'">
+              <el-button link type="primary" @click="handleIssue(row)">
+                {{ row.status === 'issued' ? '重新发码' : '生成重置码' }}
+              </el-button>
+              <el-button link type="danger" @click="handleReject(row)">驳回</el-button>
+            </template>
+            <span v-else class="reset-muted">—</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="showResets = false">关闭</el-button>
+        <el-button @click="fetchResets">刷新</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 一次性重置码展示：明文只出现这一次 -->
+    <el-dialog v-model="showCode" title="一次性重置码" width="430px" class="reset-dialog">
+      <p class="code-tip">
+        请把下面这串码交给 <b>{{ issued.username }}</b>。关闭后无法再次查看，有效期
+        {{ issued.ttl_minutes }} 分钟，只能使用一次。
+      </p>
+      <div class="code-box">{{ issued.code }}</div>
+      <p class="code-sub">
+        用户操作路径：登录页 →「忘记密码？」→ 第②步「用码重置」，填账号与这串码设置新密码。
+      </p>
+      <template #footer>
+        <el-button @click="showCode = false">关闭</el-button>
+        <el-button type="primary" @click="copyCode">复制重置码</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -123,7 +193,7 @@
 import { ref, onMounted } from 'vue'
 import adminApi from '@/api/admin'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
+import { Search, Key } from '@element-plus/icons-vue'
 
 const users = ref([])
 const total = ref(0)
@@ -133,6 +203,25 @@ const searchKeyword = ref('')
 const tableLoading = ref(false)
 const showResetPwd = ref(false)
 const resetForm = ref({ password: '', user_id: '' })
+
+// 忘记密码申请
+const showResets = ref(false)
+const resets = ref([])
+const resetLoading = ref(false)
+const pendingResets = ref(0)
+const showCode = ref(false)
+const issued = ref({ code: '', username: '', ttl_minutes: 30 })
+
+const RESET_STATUS_TEXT = {
+  pending: '待处理',
+  issued: '已发码',
+  used: '已完成',
+  rejected: '已关闭'
+}
+const resetStatusText = (s) => RESET_STATUS_TEXT[s] || s
+const resetStatusType = (s) => ({
+  pending: 'warning', issued: 'primary', used: 'success', rejected: 'info'
+}[s] || 'info')
 
 function formatDate(val) {
   if (!val) return '-'
@@ -222,8 +311,85 @@ const deleteUser = async (user) => {
   }
 }
 
+// ---------- 忘记密码申请 ----------
+async function fetchResetCount() {
+  try {
+    const res = await adminApi.getPasswordResets({ status: 'pending', limit: 1 })
+    pendingResets.value = res.pending || 0
+  } catch (err) {
+    // 没权限或接口不可用时静默，不打扰主流程
+  }
+}
+
+async function fetchResets() {
+  resetLoading.value = true
+  try {
+    const res = await adminApi.getPasswordResets({ limit: 100 })
+    resets.value = res.items || []
+    pendingResets.value = res.pending || 0
+  } catch (err) {
+    console.error('获取重置申请失败:', err)
+    resets.value = []
+  } finally {
+    resetLoading.value = false
+  }
+}
+
+function openResets() {
+  showResets.value = true
+  fetchResets()
+}
+
+async function handleIssue(row) {
+  try {
+    const res = await adminApi.issuePasswordResetCode(row.id)
+    issued.value = { code: res.code, username: res.username, ttl_minutes: res.ttl_minutes || 30 }
+    showCode.value = true
+    fetchResets()
+  } catch (err) {
+    ElMessage.error(err.response?.data?.detail || '生成重置码失败')
+  }
+}
+
+async function handleReject(row) {
+  try {
+    await ElMessageBox.confirm(`确定驳回 "${row.username}" 的重置申请吗？`, '驳回申请', {
+      type: 'warning', confirmButtonText: '驳回', cancelButtonText: '取消'
+    })
+  } catch {
+    return
+  }
+  try {
+    await adminApi.rejectPasswordReset(row.id)
+    ElMessage.success('已驳回')
+    fetchResets()
+  } catch (err) {
+    ElMessage.error(err.response?.data?.detail || '操作失败')
+  }
+}
+
+async function copyCode() {
+  const text = issued.value.code || ''
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const el = document.createElement('textarea')
+      el.value = text
+      document.body.appendChild(el)
+      el.select()
+      document.execCommand('copy')
+      document.body.removeChild(el)
+    }
+    ElMessage.success('已复制')
+  } catch {
+    ElMessage.warning('复制失败，请手动记录')
+  }
+}
+
 onMounted(() => {
   fetchUsers()
+  fetchResetCount()
 })
 </script>
 
@@ -268,10 +434,59 @@ onMounted(() => {
     margin-right: 4px;
   }
 
+  .reset-badge {
+    margin-left: 6px;
+  }
+
   .pagination-wrap {
     margin-top: 20px;
     display: flex;
     justify-content: flex-end;
+  }
+}
+
+// ---------- 忘记密码申请 ----------
+.reset-dialog {
+  .reset-alert {
+    margin-bottom: 14px;
+    border-radius: 10px;
+
+    :deep(.el-alert__title) {
+      font-size: 13px;
+      line-height: 1.6;
+    }
+  }
+
+  .reset-muted {
+    color: var(--color-text-tertiary, #c0c4cc);
+  }
+
+  .code-tip {
+    margin: 0 0 12px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--color-text-secondary);
+  }
+
+  .code-box {
+    padding: 16px;
+    border-radius: 12px;
+    background: var(--color-primary-bg, #f3f7f3);
+    border: 1px dashed var(--color-primary);
+    text-align: center;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 6px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--color-primary);
+    user-select: all;
+  }
+
+  .code-sub {
+    margin: 12px 0 0;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--color-text-tertiary, #909399);
   }
 }
 </style>

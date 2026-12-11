@@ -110,7 +110,9 @@ async def lifespan(app: FastAPI):
     import asyncio as _asyncio
 
     async def _kb_health_loop():
-        from .services.kb_health import run_health_checks
+        # 注意：uvicorn 以 `main:app` 加载时本模块是顶层模块，
+        # 相对导入会抛 ImportError（后台任务会静默死掉），必须用绝对路径。
+        from app.services.kb_health import run_health_checks
         try:
             await _asyncio.sleep(90)
             while True:
@@ -126,6 +128,28 @@ async def lifespan(app: FastAPI):
 
     health_task = _asyncio.create_task(_kb_health_loop())
     app.state.kb_health_task = health_task
+
+    # 向量库启动自愈：Milvus 的 etcd/MinIO/data 三者不同步时会丢"寻址"，表现为集合消失或
+    # load 卡死。向量本身可由 MongoDB 重建，所以启动后体检一次，不一致就后台补齐。
+    async def _vector_self_heal():
+        from app.services.vector_store import audit_and_heal_if_needed
+        try:
+            await _asyncio.sleep(max(settings.VECTOR_SELF_HEAL_DELAY_SECONDS, 10))
+            result = await audit_and_heal_if_needed(services.mongo, reason="startup")
+            logger.info("[向量库自愈] action=%s", result.get("action"))
+        except _asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("[向量库自愈] 失败（不影响服务，检索走 BM25 兜底）: %s", exc)
+
+    heal_task = None
+    # 注入式工厂=测试环境，不连真实向量库，跳过
+    if settings.VECTOR_SELF_HEAL and not has_injected_factories:
+        heal_task = _asyncio.create_task(_vector_self_heal())
+        logger.info("[向量库自愈] 已注册后台体检（延迟 %ss）",
+                    settings.VECTOR_SELF_HEAL_DELAY_SECONDS)
+    app.state.vector_heal_task = heal_task
+
     if has_injected_factories or not hasattr(app.state, "dependency_health"):
         app.state.dependency_health = await services.health()
 
@@ -133,9 +157,10 @@ async def lifespan(app: FastAPI):
         async with _legacy_lifespan(app):
             yield
     finally:
-        task = getattr(app.state, "kb_health_task", None)
-        if task:
-            task.cancel()
+        for attr in ("kb_health_task", "vector_heal_task"):
+            task = getattr(app.state, attr, None)
+            if task:
+                task.cancel()
         await services.close()
 
 

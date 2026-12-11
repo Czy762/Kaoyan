@@ -16,10 +16,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from ..core.config import settings
 from ..routers.runtime_common import utcnow
 
 logger = logging.getLogger(__name__)
@@ -28,8 +27,16 @@ MILVUS_KNOWLEDGE_COLLECTION = "knowledge_embeddings"
 
 _LEVEL_ORDER = {"info": 0, "warning": 1, "critical": 2}
 
+
+def _as_utc(value: Any) -> datetime | None:
+    """统一时区：Motor 读回的 datetime 是 naive（UTC），utcnow() 是 aware，
+    直接相减会抛 TypeError（R4 曾因此每轮静默失败）。"""
+    if not isinstance(value, datetime):
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
+
 # 触发阈值
-ZERO_PAGE_RATIO_THRESHOLD = 0.6     # page=0 的文档占比超过 60% 预警
+PAGE_COVERAGE_THRESHOLD = 0.5       # 带页标记的文档占比低于 50% 提示（引用给不出页码）
 DISABLED_RATIO_THRESHOLD = 0.10     # 禁用文档占比超过 10% 预警
 INGEST_STALL_DAYS = 14              # 超过 14 天没有新文档预警
 ROW_RATIO_THRESHOLD = 0.5           # 向量行数低于启用文档数的 50% 视为不一致
@@ -48,8 +55,8 @@ async def run_health_checks(mongo: Any) -> dict[str, Any]:
                 "vector_consistency", "critical",
                 "向量集合缺失，知识检索已不可用",
                 f"Milvus 中找不到集合 {MILVUS_KNOWLEDGE_COLLECTION}，而文档库有 {enabled_docs} 篇启用文档。"
-                "问答引用与智能出题将全部降级。请执行 scripts/vectorize_all.py 重灌，"
-                "或从备份恢复元数据。",
+                "问答引用与智能出题将全部降级。启动自愈会自动重建；也可手动执行 "
+                "scripts/vector_store_doctor.py（增量补齐约 1-2 分钟）。",
                 {"enabled_docs": enabled_docs, "vector_rows": 0},
             ))
         elif rows < max(1, int(enabled_docs * ROW_RATIO_THRESHOLD)):
@@ -62,21 +69,25 @@ async def run_health_checks(mongo: Any) -> dict[str, Any]:
     except Exception as exc:
         logger.warning("R1 向量一致性检查失败（跳过）: %s", exc)
 
-    # ---------- R2 解析质量 ----------
+    # ---------- R2 页码可溯源率 ----------
+    # 判据看"内容里有没有页标记"，而不是文档的 page 字段：
+    # page 是块级页码的来源，文档级 page 恒为 0 是正常的（块页码由分隔符给出）。
     try:
         total = await mongo.knowledge_documents.count_documents({"enabled": True})
-        zero_page = await mongo.knowledge_documents.count_documents({"enabled": True, "page": 0})
-        if total and zero_page / total >= ZERO_PAGE_RATIO_THRESHOLD:
+        with_pages = await mongo.knowledge_documents.count_documents(
+            {"enabled": True, "content": {"$regex": "--- 第[0-9]+页 ---"}}
+        )
+        if total and with_pages / total < PAGE_COVERAGE_THRESHOLD:
             alerts.append(_alert(
-                "parse_quality", "warning",
-                "文档页码解析质量差，溯源能力受损",
-                f"{zero_page}/{total} 篇文档 page=0，问答引用将无法提供页码定位。"
-                "建议检查入库解析流程（PDF 目录抽取 / OCR）。",
-                {"zero_page": zero_page, "total": total,
-                 "ratio": round(zero_page / total, 2)},
+                "parse_quality", "info",
+                "部分资料没有页码，引用无法定位到页",
+                f"{with_pages}/{total} 篇文档带页标记（其余为导入的考点文本，本身无页概念）。"
+                "PDF 上传的资料会按页自动标注；如需补页码，可用解析模板重新解析原文件。",
+                {"with_pages": with_pages, "total": total,
+                 "ratio": round(with_pages / total, 2)},
             ))
     except Exception as exc:
-        logger.warning("R2 解析质量检查失败（跳过）: %s", exc)
+        logger.warning("R2 页码可溯源率检查失败（跳过）: %s", exc)
 
     # ---------- R3 禁用比例 ----------
     try:
@@ -99,7 +110,8 @@ async def run_health_checks(mongo: Any) -> dict[str, Any]:
             {}, sort=[("created_at", -1)], projection={"created_at": 1}
         )
         if latest and latest.get("created_at"):
-            age_days = (utcnow() - latest["created_at"]).days
+            last_ingest = _as_utc(latest["created_at"])
+            age_days = (utcnow() - last_ingest).days if last_ingest else 0
             if age_days >= INGEST_STALL_DAYS:
                 alerts.append(_alert(
                     "ingest_stall", "info",
@@ -155,14 +167,13 @@ def _overall_level(alerts: list[dict[str, Any]]) -> str:
 
 
 async def _milvus_row_count() -> int | None:
-    """返回向量集合行数；集合不存在返回 None；Milvus 不可用抛异常由调用方跳过。"""
-    from pymilvus import MilvusClient
+    """返回向量集合行数；集合不存在返回 None；Milvus 不可用抛异常由调用方跳过。
 
-    mc = MilvusClient(uri=settings.MILVUS_URI, timeout=10)
-    if not mc.has_collection(MILVUS_KNOWLEDGE_COLLECTION):
-        return None
-    mc.load_collection(MILVUS_KNOWLEDGE_COLLECTION)
-    return int(mc.get_collection_stats(MILVUS_KNOWLEDGE_COLLECTION).get("row_count", 0))
+    底层实现与自愈模块共用一份，避免"巡检看到的行数"和"修复逻辑看到的"口径不一致。
+    """
+    from .vector_store import row_count
+
+    return await row_count(MILVUS_KNOWLEDGE_COLLECTION)
 
 
 async def _persist_alert(mongo: Any, alert: dict[str, Any]) -> dict[str, Any]:
@@ -178,7 +189,8 @@ async def _persist_alert(mongo: Any, alert: dict[str, Any]) -> dict[str, Any]:
         escalated = _LEVEL_ORDER.get(alert["level"], 0) > _LEVEL_ORDER.get(existing.get("level", "info"), 0)
         await coll.update_one(
             {"id": existing["id"]},
-            {"$set": {"detail": alert["detail"], "data": alert["data"],
+            {"$set": {"title": alert["title"],
+                      "detail": alert["detail"], "data": alert["data"],
                       "level": alert["level"], "last_seen_at": now},
              "$inc": {"seen_count": 1}},
         )

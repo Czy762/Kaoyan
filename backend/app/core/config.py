@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     )
     MILVUS_KNOWLEDGE_COLLECTION: str = os.getenv("MILVUS_KNOWLEDGE_COLLECTION", "knowledge_embeddings")
     SEARCH_INDEX_VERSION: str = os.getenv("SEARCH_INDEX_VERSION", "v1")
+    # 启动自愈：启动后延迟 N 秒做一次"向量库 vs 文档库"一致性体检，不一致则后台补齐。
+    # 只补缺失块（约 1-2 分钟），不阻塞服务对外可用；设 0 可关闭。
+    VECTOR_SELF_HEAL: bool = os.getenv("VECTOR_SELF_HEAL", "1").lower() not in ("0", "false", "no")
+    VECTOR_SELF_HEAL_DELAY_SECONDS: int = int(os.getenv("VECTOR_SELF_HEAL_DELAY_SECONDS", "120"))
     # 向量检索最低相似度阈值（COSINE）：低于此分的命中直接丢弃，避免无关文档混入引用。
     # 0.36 为历史默认（偏严，会误杀"语义相关但措辞不同"的块）；可调低到 0.30 放宽召回。
     SEARCH_MIN_VECTOR_SCORE: float = float(os.getenv("SEARCH_MIN_VECTOR_SCORE", "0.36"))

@@ -14,6 +14,7 @@ from ..schemas import (
     PerformanceMetrics, UserInfoOut,
 )
 from .auth import require_admin
+from ..services import password_reset as password_reset_service
 from .runtime_common import mongo_from, utcnow
 
 logger = logging.getLogger(__name__)
@@ -90,6 +91,56 @@ async def delete_user(
     await mongo.users.delete_one({"id": user_id})
     await _log_audit(_admin, "error", "admin_action", f"管理员删除用户: {user_id}", "")
     return {"ok": True}
+
+
+# ---------- 忘记密码：重置申请处理 ----------
+
+
+@router.get("/password-resets")
+async def list_password_resets(
+    status: str | None = Query(default=None, description="pending / issued / used / rejected"),
+    limit: int = Query(default=50, ge=1, le=200),
+    _admin: dict = Depends(require_admin),
+):
+    mongo = await get_mongo().__anext__()
+    return await password_reset_service.list_requests(mongo, status=status, limit=limit)
+
+
+@router.post("/password-resets/{request_id}/issue")
+async def issue_password_reset_code(
+    request_id: str,
+    _admin: dict = Depends(require_admin),
+):
+    """生成一次性重置码。明文只在这次响应里出现，之后库里只有哈希。"""
+    mongo = await get_mongo().__anext__()
+    try:
+        result = await password_reset_service.issue_code(
+            mongo, request_id=request_id, admin_id=_admin["user_id"]
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    await _log_audit(
+        _admin, "warning", "admin_action",
+        f"发放密码重置码: {result['username']}",
+        json.dumps({"request_id": request_id, "ttl_minutes": result["ttl_minutes"]}, ensure_ascii=False),
+    )
+    return result
+
+
+@router.post("/password-resets/{request_id}/reject")
+async def reject_password_reset(
+    request_id: str,
+    _admin: dict = Depends(require_admin),
+):
+    mongo = await get_mongo().__anext__()
+    try:
+        result = await password_reset_service.reject_request(
+            mongo, request_id=request_id, admin_id=_admin["user_id"]
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    await _log_audit(_admin, "info", "admin_action", f"驳回密码重置申请: {request_id}", "")
+    return result
 
 
 @router.get("/audit-logs", response_model=AuditLogResponse)

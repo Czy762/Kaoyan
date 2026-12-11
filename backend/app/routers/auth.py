@@ -16,7 +16,10 @@ from ..schemas import (
     ChangePasswordRequest,
     UserInfoOut,
     WeChatLoginRequest,
+    PasswordResetSubmitRequest,
+    PasswordResetConfirmRequest,
 )
+from ..services import password_reset as password_reset_service
 from ..services.cache_service import cache
 from .runtime_common import mongo_from, utcnow
 
@@ -47,6 +50,32 @@ def _client_ip(request: Request) -> str:
     return (request.client.host if request.client else "unknown") or "unknown"
 
 
+# 忘记密码相关限流（Redis 未启用时的进程内兜底，够挡住脚本刷）
+_RESET_REQUEST_PER_HOUR = 5
+_RESET_CONFIRM_PER_10MIN = 10
+_rate_hits: dict[str, list[float]] = {}
+
+
+def _rate_limited(bucket: str, key: str, limit: int, window_seconds: int) -> bool:
+    """返回 True 表示已超限。简单的滑动窗口，键按 IP 区分。"""
+    import time as _time
+
+    now = _time.time()
+    full_key = f"{bucket}:{key}"
+    hits = [t for t in _rate_hits.get(full_key, []) if now - t < window_seconds]
+    if len(hits) >= limit:
+        _rate_hits[full_key] = hits
+        return True
+    hits.append(now)
+    _rate_hits[full_key] = hits
+    # 长期运行别让字典无限长
+    if len(_rate_hits) > 2000:
+        stale = [k for k, v in _rate_hits.items() if not v or now - v[-1] > window_seconds * 4]
+        for k in stale:
+            _rate_hits.pop(k, None)
+    return False
+
+
 
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -65,9 +94,24 @@ async def get_current_user(
             pass
     try:
         payload = decode_access_token(token)
-        return {"user_id": payload.sub, "role": payload.role, "exp": payload.exp}
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"Token无效: {e}")
+
+    # 改密（含忘记密码重置）后，此前签发的 token 必须立即失效
+    if payload.iat is not None and settings.REDIS_HOST:
+        try:
+            changed_at = await cache.get_password_changed(payload.sub)
+            if changed_at and payload.iat < changed_at:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="密码已变更，请重新登录",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+    return {"user_id": payload.sub, "role": payload.role, "exp": payload.exp}
 
 
 def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
@@ -256,6 +300,54 @@ async def get_me(current_user: dict = Depends(get_current_user)):
     )
 
 
+@router.post("/password-reset/request")
+async def request_password_reset(req: PasswordResetSubmitRequest, request: Request):
+    """忘记密码第一步：提交重置申请（公开接口）。
+
+    项目没有邮件通道，所以这里只登记申请，由管理员核对身份后发一次性码。
+    账号是否存在返回同一句提示，避免被用来枚举用户名。
+    """
+    ip = _client_ip(request)
+    if _rate_limited("pwdreset", ip, _RESET_REQUEST_PER_HOUR, 3600):
+        raise HTTPException(status_code=429, detail="提交过于频繁，请稍后再试")
+
+    mongo = await get_mongo().__anext__()
+    try:
+        result = await password_reset_service.submit_request(
+            mongo, username=req.username, contact=req.contact, note=req.note, ip=ip
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {"ok": True, "duplicated": result["duplicated"], "message": result["message"]}
+
+
+@router.post("/password-reset/confirm")
+async def confirm_password_reset(req: PasswordResetConfirmRequest, request: Request):
+    """忘记密码第二步：用管理员发放的一次性重置码设置新密码（公开接口）。"""
+    ip = _client_ip(request)
+    if _rate_limited("pwdconfirm", ip, _RESET_CONFIRM_PER_10MIN, 600):
+        raise HTTPException(status_code=429, detail="尝试过于频繁，请稍后再试")
+
+    strength_error = _validate_password_strength(req.new_password)
+    if strength_error:
+        raise HTTPException(status_code=422, detail=strength_error)
+
+    mongo = await get_mongo().__anext__()
+    try:
+        result = await password_reset_service.confirm_reset(
+            mongo, username=req.username, code=req.code, new_password=req.new_password
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    # 让该用户所有旧会话下线（Redis 可用时生效，不可用则等自然过期）
+    try:
+        await cache.mark_password_changed(result["user_id"])
+    except Exception:
+        pass
+    return {"ok": True, "role": result.get("role", "user"), "message": "密码已重置，请用新密码登录"}
+
+
 @router.post("/change-password")
 async def change_password(req: ChangePasswordRequest, request: Request, current_user: dict = Depends(get_current_user)):
     mongo = mongo_from(request)
@@ -270,8 +362,13 @@ async def change_password(req: ChangePasswordRequest, request: Request, current_
     new_hash = get_password_hash(req.new_password)
     await mongo.users.update_one(
         {"id": current_user["user_id"]},
-        {"$set": {"password_hash": new_hash, "updated_at": utcnow()}}
+        {"$set": {"password_hash": new_hash, "password_changed_at": utcnow(), "updated_at": utcnow()}}
     )
+    # 其它设备上的旧 token 立即失效
+    try:
+        await cache.mark_password_changed(current_user["user_id"])
+    except Exception:
+        pass
     return {"ok": True}
 
 

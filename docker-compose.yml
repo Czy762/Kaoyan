@@ -60,6 +60,9 @@ services:
     image: quay.io/coreos/etcd:v3.5.13
     container_name: kaoyan-etcd
     restart: unless-stopped
+    # 优雅停机：默认 10s 就 SIGKILL，etcd 来不及落盘会丢最新 revision，
+    # 直接表现为 Milvus 集合元数据回退（"集合凭空消失"的元凶之一）。
+    stop_grace_period: 60s
     environment:
       # 元数据保护：改用时间模式压缩（生产推荐）。
       # 旧配置 revision/1000 会把低频更新的键（集合定义等一次写入的元数据）整键清除，
@@ -112,6 +115,8 @@ services:
     container_name: kaoyan-milvus
     restart: unless-stopped
     command: ["milvus", "run", "standalone"]
+    # 优雅停机：给 segment flush / WAL 落盘留足时间，避免"非优雅关闭导致段对不上 etcd"
+    stop_grace_period: 120s
     ports:
       - "19531:19530"
       - "9092:9091"
@@ -165,6 +170,10 @@ services:
       - EMBEDDING_MODEL=bge-m3
       # 检索链路优化（B-2）：放宽向量相似度下限，0.36 一刀切会误杀"语义相关但措辞不同"的块
       - SEARCH_MIN_VECTOR_SCORE=0.30
+      # 启动后延迟体检向量库，不一致则后台按 MongoDB 补齐（设 0 关闭）
+      - VECTOR_SELF_HEAL=${VECTOR_SELF_HEAL:-1}
+      - VECTOR_SELF_HEAL_DELAY_SECONDS=${VECTOR_SELF_HEAL_DELAY_SECONDS:-120}
+      - VECTOR_CACHE_PATH=/vector-cache/embeddings.npz
       - UPLOAD_DIR=/data/uploads
       - AGENT_NODE_TIMEOUT_SECONDS=15
       - MODEL_TIMEOUT_SECONDS=60
@@ -175,6 +184,8 @@ services:
       - ./scripts:/app/scripts  # 考研数据导入脚本
       - ./data/kaoyan:/data/kaoyan  # 考研资料库（data/kaoyan/<科目>/）
       - uploads_data:/data/uploads  # 上传文件持久化卷
+      # 向量缓存（宿主机 bind）：清 Milvus 卷后仍可从缓存秒级恢复，不用重跑 CPU 推理
+      - ./backups/vector-store:/vector-cache
     command: ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port 8000 --reload"]
     depends_on:
       mongodb:

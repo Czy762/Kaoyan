@@ -608,32 +608,17 @@ class KnowledgeService:
         """将文档内容向量化并写入 Milvus。静默降级：失败不抛异常。"""
         if not content or not content.strip():
             return
-        import uuid
-        # 分块：按页面分隔符切块，页内 500 字滑动窗口（步长 400，overlap 100），
-        # 上限 60 块（B-1：原 20 块会把长文档尾部考点截断丢弃）
-        page_parts = re.split(r"--- 第\d+页 ---", content)
-        chunks = []
-        window, step = 500, 400
-        for part in page_parts:
-            part = part.strip()
-            if not part:
-                continue
-            if len(part) <= window:
-                chunks.append(part)
-            else:
-                i = 0
-                while i < len(part):
-                    seg = part[i:i + window].strip()
-                    if seg:
-                        chunks.append(seg)
-                    if len(part) - i <= window:
-                        break
-                    i += step
-        if not chunks:
-            chunks = [content[:500].strip()]
+        # 分块口径统一由 services/chunking.py 提供（入库/重灌/自愈三处共用，
+        # 否则同文档算出的 chunk_id 不一致，会写入重复向量）
+        from .chunking import split_content_chunks_with_pages
+
+        pairs = split_content_chunks_with_pages(
+            content, default_page=int(doc.get("page", 0) or 0)
+        )
+        chunks = [text for text, _ in pairs]
+        pages = [page for _, page in pairs]
         if not chunks:
             return
-        chunks = chunks[:60]  # B-1：上限 20 → 60，长文档完整覆盖
         try:
             from openai import AsyncOpenAI
             from app.core.config import settings
@@ -656,54 +641,41 @@ class KnowledgeService:
 
             # 连接 Milvus 并写入（在线程中执行避免阻塞事件循环，设 15s 超时）
             await asyncio.wait_for(
-                _milvus_write_sync(settings.MILVUS_URI, KNOWLEDGE_COLLECTION, dim, doc, chunks, vectors),
+                _milvus_write_sync(
+                    settings.MILVUS_URI, KNOWLEDGE_COLLECTION, dim, doc, chunks, pages, vectors
+                ),
                 timeout=15,
             )
         except Exception as e:
             logger.warning(f"向量化失败（不影响入库）: {e}")
 
 
-async def _milvus_write_sync(uri, collection, dim, doc, chunks, vectors):
+async def _milvus_write_sync(uri, collection, dim, doc, chunks, pages, vectors):
     """在独立线程中执行同步 Milvus 操作，避免阻塞事件循环。"""
     import asyncio
-    from pymilvus import MilvusClient, CollectionSchema, FieldSchema, DataType
+    from pymilvus import MilvusClient
 
     def _work():
-        import uuid
-        mclient = MilvusClient(uri=uri, timeout=5)
-        if not mclient.has_collection(collection):
-            fields = [
-                FieldSchema(name="chunk_id", dtype=DataType.VARCHAR, max_length=64, is_primary=True),
-                FieldSchema(name="document_id", dtype=DataType.VARCHAR, max_length=128),
-                FieldSchema(name="dense_vector", dtype=DataType.FLOAT_VECTOR, dim=dim),
-                FieldSchema(name="content", dtype=DataType.VARCHAR, max_length=4000),
-                FieldSchema(name="page", dtype=DataType.INT64),
-                FieldSchema(name="guide_name", dtype=DataType.VARCHAR, max_length=512),
-                FieldSchema(name="category", dtype=DataType.VARCHAR, max_length=128),
-                FieldSchema(name="owner_id", dtype=DataType.VARCHAR, max_length=64),
-                FieldSchema(name="enabled", dtype=DataType.BOOL),
-            ]
-            schema = CollectionSchema(fields=fields, description="知识库向量集合")
-            mclient.create_collection(collection, schema=schema)
-            # pymilvus 3.x：create_index 需 IndexParams 对象（dict 已弃用）
-            from pymilvus.milvus_client.index import IndexParams
+        from .chunking import chunk_id_of
+        from .vector_store import ensure_collection_sync
 
-            index_params = IndexParams()
-            index_params.add_index(field_name="dense_vector", index_type="FLAT", metric_type="COSINE")
-            mclient.create_index(collection, index_params)
-            mclient.load_collection(collection)
-            logger.info(f"Milvus 集合 {collection} 已创建并加载, dim={dim}")
+        mclient = MilvusClient(uri=uri, timeout=5)
+        # 建表 schema / 索引参数统一在 services/vector_store.py 定义，避免多处漂移
+        ensure_collection_sync(mclient, collection, dim)
         rows = []
         # 确定性 chunk_id（doc_id + 块序号）：重向量化幂等，重跑不会产生重复行
         doc_id = str(doc.get("document_id", "") or "unknown")
         owner_id = str(doc.get("owner_id", "") or "public")[:64]
+        doc_page = int(doc.get("page", 0) or 0)
         for idx, (chunk, vec) in enumerate(zip(chunks, vectors)):
+            # 块级页码来自页分隔符；无页标记时退回文档级页码
+            page = int(pages[idx]) if idx < len(pages) else 0
             rows.append({
-                "chunk_id": f"{doc_id}-c{idx}",
+                "chunk_id": chunk_id_of(doc_id, idx),
                 "document_id": doc_id,
                 "dense_vector": vec,
                 "content": chunk[:4000],
-                "page": doc.get("page", 0),
+                "page": page or doc_page,
                 "guide_name": (doc.get("guide_name", "") or "")[:512],
                 "category": (doc.get("category", "") or "")[:128],
                 "owner_id": owner_id,

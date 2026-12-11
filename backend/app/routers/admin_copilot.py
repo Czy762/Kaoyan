@@ -1,6 +1,8 @@
 """管理员 Copilot 路由（P1 巡检预警 + P2 对话入口）。
 
 - POST /api/admin/kb-health/run       手动触发巡检（"立即体检"按钮）
+- POST /api/admin/kb-health/vector-audit   向量库体检（只读，差异明细）
+- POST /api/admin/kb-health/vector-repair  后台自愈（GET 同路径查进度）
 - GET  /api/admin/kb-alerts           预警列表
 - POST /api/admin/kb-alerts/{id}/ack  确认（忽略）预警
 - POST /api/admin/copilot/chat        Copilot 对话：规则路由意图 → 实时取数 → LLM 生成
@@ -41,6 +43,77 @@ async def run_kb_health(
         logger.exception("知识库巡检失败")
         raise HTTPException(status_code=502, detail=f"巡检失败: {exc}") from exc
     return result
+
+
+@router.post("/kb-health/vector-audit")
+async def audit_vector_store(
+    request: Request,
+    _admin: dict = Depends(require_admin),
+):
+    """向量库体检（只读）：对比 MongoDB 期望块数与 Milvus 实际块数。"""
+    from ..services.vector_store import audit
+
+    try:
+        return await audit(mongo_from(request))
+    except Exception as exc:
+        logger.warning("向量库体检失败: %s", exc)
+        raise HTTPException(status_code=502, detail=f"向量库体检失败: {exc}") from exc
+
+
+@router.post("/kb-health/vector-repair")
+async def repair_vector_store(
+    request: Request,
+    force: bool = Query(False, description="true=删除集合并全量重建（最后手段）"),
+    _admin: dict = Depends(require_admin),
+):
+    """手动触发向量库自愈：后台执行，立即返回；进度用 GET 同路径轮询。"""
+    import asyncio as _asyncio
+
+    from ..services.vector_store import audit_and_heal_if_needed, heal_status
+
+    running = getattr(request.app.state, "vector_repair_task", None)
+    if running and not running.done():
+        raise HTTPException(status_code=409, detail="向量库修复任务已在执行")
+
+    mongo = mongo_from(request)
+    admin = _admin or {}
+
+    async def _run() -> None:
+        try:
+            result = await audit_and_heal_if_needed(mongo, reason="admin", force_rebuild=force)
+            await mongo.audit_logs.insert_one({
+                "id": f"{utcnow().strftime('%Y%m%d%H%M%S')}-vector-repair",
+                "actor_id": admin.get("id", "admin"),
+                "level": "info",
+                "category": "kb_health",
+                "message": f"[向量库自愈] {result.get('action')}",
+                "detail": str(result.get("heal") or result.get("audit")),
+                "created_at": utcnow(),
+            })
+        except Exception as exc:
+            logger.exception("向量库自愈失败")
+            await mongo.audit_logs.insert_one({
+                "id": f"{utcnow().strftime('%Y%m%d%H%M%S')}-vector-repair",
+                "actor_id": "system",
+                "level": "error",
+                "category": "kb_health",
+                "message": "[向量库自愈] 失败",
+                "detail": str(exc),
+                "created_at": utcnow(),
+            })
+
+    request.app.state.vector_repair_task = _asyncio.create_task(_run())
+    return {"started": True, "force": force, "status": heal_status()}
+
+
+@router.get("/kb-health/vector-repair")
+async def vector_repair_status(
+    _admin: dict = Depends(require_admin),
+):
+    """自愈任务进度（state=running/done/idle）。"""
+    from ..services.vector_store import heal_status
+
+    return heal_status()
 
 
 @router.get("/kb-alerts")
